@@ -3,7 +3,7 @@ export function parseEffect(text) {
   const m = text.trim().match(/^([+-]|x)(\d+(?:\.\d+)?)(%?) ([^.]+)$/);
   if (!m || /\b(chance (for|to)|when|while|lobs?|grants?)\b/i.test(m[4].replace(/Lob (Pollen|Bounces?|Field|Size|Speed|Instant)/, ''))) return null;
   const n = +m[2];
-  return { op: m[1] === 'x' ? 'mul' : 'add', v: (m[1] === '-' ? -n : n) / (m[3] ? 100 : 1), pct: !!m[3], stat: m[4].toLowerCase().replace(/^damage to/, 'damage to') };
+  return { op: m[1] === 'x' ? 'mul' : 'add', v: (m[1] === '-' ? -n : n) / (m[3] ? 100 : 1), pct: !!m[3], stat: m[4].toLowerCase().replace(/^(max .*) stacks?$/, '$1 stacks').replace(/bounces$/, 'bounce') };
 }
 
 // Stats the score works out properly. Everything else gets a rough estimate below.
@@ -16,16 +16,18 @@ export const SCORED = new Set(['pollen', 'red pollen', 'blue pollen', 'white pol
   'unique instant buzz bomb conversion', 'instant pulse conversion', 'instant bee gather conversion', 'unique instant bee gather conversion',
   'unique instant triangulate conversion', 'critical chance', 'critical power', 'super-crit chance', 'super-crit power', 'honey from tokens',
   'honey at hive', 'honey per goo', 'honey per pollen', 'honey from instant conversion', 'bee attack', 'rare bee attack', 'brave bee attack',
-  'blue bee attack', 'lion bee attack', 'bee attack speed', 'brave bee attack speed']);
+  'max blue boost stacks', 'max red boost stacks', 'max color boost stacks', 'max bomb combo stacks', 'max focus stacks', 'max haste stacks', 'max rage stacks', 'max honey mark stacks',
+  'max pollen mark stacks', 'color boost duration', 'focus duration', 'haste duration', 'melody duration', 'baby love duration', 'inspire duration', 'honey mark duration', 'pollen mark duration',
+  'mark duration', 'flame duration', 'bubble duration', 'ability token lifespan', 'bee energy', 'epic bee ability rate', 'lob bounce', 'lob field boundary bounce', 'lob pollen', 'lob size', 'lob speed',
+  'unique lob instant conversion', 'ability duplication chance', 'blue bee attack', 'lion bee attack', 'bee attack speed', 'brave bee attack speed']);
 
 // ---- Rough guesses, in % honey. Nobody has published measured values for these. ----
 const TOKEN = [['Shooting Star', 3], ['Inspire', 2.5], ['Inferno', 2, 'r'], ['Colorless Pulse', 1.5], ['Red and Blue Pulse', 1.5], ['Glob', 1.5], ['Honey Gift', 1.2],
   ['Buzz Bomb+', 1.2], ['Buzz Bombs+', 1.2], ['Blue Bomb+', 1.2, 'b'], ['Buzz Bomb', 0.8], ['Blue Bomb', 0.8, 'b'], ['Red Bomb', 0.8, 'r'],
   ['White Boost', 1, 'w'], ['Red Boost', 0.8, 'r'], ['Blue Boost', 0.8, 'b'], ['Focus', 0.6], ['Rage', 0.5], ['Bubble', 0.7, 'b'], ['Flame', 0.7, 'r'], ['Abilities', 2], ['copies', 2]];
 const NO_HONEY = /Stinger|Treats|Snowflake|Sprouts|Aphid|Loot Luck|Bond|Respawn|Attack Speed per stack|Impaled/i;
-const STAT = [[/max .*stacks?/, 1.2, 1], [/lob bounces?/, 0.6, 1, 1], [/boundary bounce/, 0.5, 1, 1], [/lob pollen/, 0.08, 0, 1], [/lob (size|speed)/, 0.02, 0, 1],
-  [/unique lob instant/, 0.08, 0, 1], [/nectar/, 0.1], [/ability rate/, 0.05], [/coconut field/, 0.1], [/hive balloon convert/, 0.06], [/duped/, 0.01], [/dark flame/, 0.05],
-  [/(duration|lifespan)/, 0.04], [/movespeed/, 0.05], [/energy/, 0.05]];
+const STAT = [[/max .*stacks?/, 1.2, 1], [/nectar/, 0.1], [/coconut field/, 0.1], [/duped/, 0.01], [/dark flame/, 0.05],
+  [/movespeed/, 0.05]];
 
 /** {pct, lob, col}: guessed honey gain, whether you must catch lobbed tokens, and the hive colour it suits. */
 export function estimate(text) {

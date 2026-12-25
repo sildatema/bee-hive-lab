@@ -29,7 +29,8 @@ test('works for empty and tiny hives, every goal and colour', () => {
 });
 test('every boost effect is one the score uses, and every combo has a reason', () => {
   for (const col of 'brw') for (const b of boosts(col)) for (const t of b.add) assert.ok(SCORED.has(parseEffect(t).stat), t);
-  for (const c of COMBOS) assert.ok(comboReason(c.id).length > 5);
+  for (const c of COMBOS) { const t = comboReason(c.id); assert.ok(t.length > 5 && !/undefined/.test(t), c.id); }
+  assert.match(comboReason('walk-on-the-wild-side'), /pollen.*Haste/); assert.match(comboReason('evapor-hate'), /on the spot.*Blue Boost/);
 });
 test('boosts help, and suit the hive', () => {
   const ctx = makeContext(), list = rankBoosts(templateHive('b'), ctx), g = n => list.find(b => b.name.startsWith(n)).gain;

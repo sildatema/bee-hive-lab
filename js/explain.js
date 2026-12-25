@@ -3,24 +3,26 @@ import { BEE } from './bees.js';
 import { COMBO } from './match.js';
 import { evaluate, hasGuess } from './score.js';
 import { parseEffect } from './effects.js';
+import { grantRule, tokenRule, gatherRule, TOKEN_NAMES } from './tokens.js';
 
 const pc = v => `${Math.round(v * 100)}%`;
 const metric = (r, goal) => goal === 'attack' ? r.attack : goal === 'capacity' ? r.capacity : r.honey;
 const WORD = { honey: 'honey score', attack: 'attack', capacity: 'capacity' };
 
 const ROLE = {
-  buoyant: (r, ctx) => ctx.col === 'b' ? `They fill balloons. Converting the full balloon at the hive gives Balloon Blessing, about ×${Math.round(r.bless)} with this many: that is ×${(1 + 0.03 * r.bless).toFixed(1)} capacity and ×${(1 + 0.015 * r.bless).toFixed(2)} honey at the hive.` : 'They add capacity and balloons, though blue balloons fill slowly in this field.',
-  diamond: () => 'They convert far more per second than other bees (1,000 honey every 4 seconds before levels), so the bag and the balloon empty faster.',
-  tadpole: () => 'Their frogs make bubbles, and gold balloons turn those into gold bubbles that collect ×1.5 pollen. They work best next to Buoyant Bees.',
+  buoyant: (r, ctx) => ctx.col === 'b' ? `They fill balloons, which hold pollen without filling your bag, and they convert balloons three times as fast as normal. A full balloon gives Balloon Blessing, about ×${Math.round(r.bless)} with this many: that is ×${(1 + 0.03 * r.bless).toFixed(1)} capacity and ×${(1 + 0.015 * r.bless).toFixed(2)} honey at the hive.` : 'They add capacity and balloons, though blue balloons fill slowly in this field.',
+  diamond: r => `They convert far more per second than other bees, and Shimmering Honey adds bonus honey to what they convert at the hive (25%, +2.5% per level, doubled if gifted). In this hive that is about +${Math.round(r.shimmer * 100)}% honey at the hive. They also make Blue Boosts.`,
+  tadpole: r => `They make bubbles, which get +15% pollen for each kind of gifted blue bee. Gifted ones also make Baby Love (×2 pollen for 30 seconds): in this hive it runs about ${pc(r.buffs['baby love'])} of the time.`,
   spicy: () => 'They cover the field in flames, the main pollen source of a red hive, and help Precise Bees.',
-  precise: (r, ctx) => `Their targets give a lot of pollen and crits.${ctx.style === 'macro' ? ' A macro misses many targets, so they count for less here.' : ''}`,
+  precise: (r, ctx) => `Their target shots collect pollen based on their attack, up to ×4 near flames, and make Focus tokens.${ctx.style === 'macro' ? ' A macro misses many targets, so they count for less here.' : ''}`,
   vector: () => 'Their marks and triangles collect pollen in every field colour.',
   fuzzy: () => 'They carry very large loads of pollen and drop fuzz bombs, which need no aiming.',
-  demon: () => 'They carry a lot of pollen (35 per trip before levels), convert some of it instantly, and complete strong combos.',
+  demon: () => 'They carry a lot of pollen, leave a flame on most flowers they visit, convert some pollen instantly, and complete strong combos.',
   lion: () => 'They have the most attack of all bees, drop bombs, and complete strong combos.',
-  music: () => 'Melody raises crit power, and Token Link collects tokens for you.',
-  honey: () => 'They make honey tokens and convert quickly.',
-  baby: () => 'Baby Love raises all pollen for a while.',
+  music: r => `Token Link collects tokens you do not walk over, and Melody (+100% crit power) runs about ${pc(r.buffs.melody)} of the time.`,
+  honey: () => 'They convert quickly, and their Honey Marks convert pollen while you are still collecting.',
+  shocked: r => `Token Link collects tokens you do not walk over, and Haste (about ${Math.round(r.buffs.haste)} stacks here) makes you walk faster.`,
+  baby: r => `Baby Love doubles all pollen for 30 seconds: in this hive it runs about ${pc(r.buffs['baby love'])} of the time.`,
   brave: () => 'They have high attack for a rare bee, and each combo that adds flat attack helps them.',
   bumble: () => 'They complete capacity combos, and one gifted Bumble gives ×1.1 capacity.',
 };
@@ -36,8 +38,14 @@ const REASONS = [
   [/pollen|collector/, 'more pollen while collecting'],
 ];
 export function comboReason(id) {
-  const found = COMBO[id].effects.map(parseEffect).filter(p => p && p.v > 0 && !(p.op === 'mul' && p.v < 1)).map(p => REASONS.find(([re]) => re.test(p.stat))?.[1]).filter(Boolean);
-  return [...new Set(found)].slice(0, 2).join(', and ') || 'its triggered effect, which is a guess in this model';
+  const why = p => p && p.v > 0 && !(p.op === 'mul' && p.v < 1) ? REASONS.find(([re]) => re.test(p.stat))?.[1] : null, first = [], rest = [];
+  for (const text of COMBO[id].effects) {
+    const g = grantRule(text), r = tokenRule(text) ?? gatherRule(text);
+    if (g) { const w = why(parseEffect(g.text)); if (w) first.push(`${w} whenever ${g.buff} is active${g.stack ? ', growing with each stack' : ''}`); }
+    else if (r) first.push(`extra ${TOKEN_NAMES[Array.isArray(r.to) ? r.to[0] : r.to]} tokens`);
+    else { const w = why(parseEffect(text)); if (w) rest.push(w); }
+  }
+  return [...new Set([...first, ...rest])].slice(0, 2).join('; also ') || 'its triggered effect, which is a guess in this model';
 }
 
 /** Returns [{title, text, loss}]; loss is the share of the goal that disappears without that part. */
@@ -50,13 +58,13 @@ export function explain(cells, ctx, before = null) {
   const core = Object.keys(count).filter(b => count[b] >= 3 && b !== 'stubborn').map(b => ({ b, loss: without(x => x === b) })).filter(x => x.loss > 0.01).sort((a, b) => b.loss - a.loss).slice(0, 4);
   for (const { b, loss } of core) out.push({ title: `${count[b]} ${BEE[b].name} Bees`, text: role(b, r, ctx), loss });
   const few = Object.keys(count).filter(b => count[b] < 3 && b !== 'stubborn');
-  if (few.length >= 4) out.push({ title: `${few.length} kinds of support bees`, text: 'A gifted hive bonus counts once per kind, and boosts such as Haste, Focus and Baby Love hardly stack. One or two of many kinds beats many of the same.', loss: without(b => count[b] < 3) });
+  if (few.length >= 4) out.push({ title: `${few.length} kinds of support bees`, text: 'A gifted hive bonus counts once per kind, and buffs such as Focus and Melody have a maximum. One or two of many kinds beats many of the same.', loss: without(b => count[b] < 3) });
   const combos = r.active.map(a => ({ id: a.id, loss: 1 - metric(evaluate(cells, ctx, r.active.filter(x => x.id !== a.id)), goal) / full })).filter(x => x.loss > 0.004).sort((a, b) => b.loss - a.loss).slice(0, 3);
   for (const { id, loss } of combos) out.push({ title: COMBO[id].name, text: `Gives ${comboReason(id)}.`, loss });
   if (goal === 'honey') {
-    const top = Math.max(r.hive, r.field, r.walk);
-    out.push({ title: 'What holds it back', text: top === r.hive ? `Converting takes ${pc(r.hive)} of the time, more than collecting. Extra convert rate or instant conversion helps this hive more than extra pollen.`
-      : top === r.walk ? `Walking takes ${pc(r.walk)} of the time, because the bag fills quickly. Extra capacity helps most.` : `Collecting already takes ${pc(r.field)} of the time, so extra pollen pays off well here.` });
+    const top = Math.max(r.hive, r.field, r.walk), best = rankStats(cells, ctx)[0], tip = ` Of the stats on gear, ${best.name.toLowerCase()} would help this hive most.`;
+    out.push({ title: 'What holds it back', text: top === r.hive ? `Converting takes ${pc(r.hive)} of the time, more than anything else.${tip}`
+      : top === r.walk ? `Walking takes ${pc(r.walk)} of the time, because the bag fills quickly.${tip}` : `Collecting already takes ${pc(r.field)} of the time, so converting keeps up well.${tip}` });
   }
   const trade = [];
   if (before?.n) for (const [name, a, b] of [['honey score', before.honey, r.honey], ['attack', before.attack, r.attack], ['capacity', before.capacity, r.capacity], ['convert rate', before.convert, r.convert], ['Balloon Blessing', before.bless, r.bless]]) if (a > 0 && b / a < 0.95) trade.push(`${pc(1 - b / a)} less ${name}`);
