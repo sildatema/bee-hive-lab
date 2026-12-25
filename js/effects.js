@@ -16,10 +16,10 @@ export const SCORED = new Set(['pollen', 'red pollen', 'blue pollen', 'white pol
   'unique instant buzz bomb conversion', 'instant pulse conversion', 'instant bee gather conversion', 'unique instant bee gather conversion',
   'unique instant triangulate conversion', 'critical chance', 'critical power', 'super-crit chance', 'super-crit power', 'honey from tokens',
   'honey at hive', 'honey per goo', 'honey per pollen', 'honey from instant conversion', 'bee attack', 'rare bee attack', 'brave bee attack',
-  'max blue boost stacks', 'max red boost stacks', 'max color boost stacks', 'max bomb combo stacks', 'max focus stacks', 'max haste stacks', 'max rage stacks', 'max honey mark stacks',
+  'bee ability rate', 'convert amount', 'blue convert rate', 'red convert rate', 'colorless convert rate', 'instant flame conversion', 'max blue boost stacks', 'max red boost stacks', 'max color boost stacks', 'max bomb combo stacks', 'max focus stacks', 'max haste stacks', 'max rage stacks', 'max honey mark stacks',
   'max pollen mark stacks', 'color boost duration', 'focus duration', 'haste duration', 'melody duration', 'baby love duration', 'inspire duration', 'honey mark duration', 'pollen mark duration',
   'mark duration', 'flame duration', 'bubble duration', 'ability token lifespan', 'bee energy', 'epic bee ability rate', 'lob bounce', 'lob field boundary bounce', 'lob pollen', 'lob size', 'lob speed',
-  'unique lob instant conversion', 'ability duplication chance', 'blue bee attack', 'lion bee attack', 'bee attack speed', 'brave bee attack speed']);
+  'unique lob instant conversion', 'ability duplication chance', 'blue bee attack', 'red bee attack', 'colorless bee attack', 'lion bee attack', 'bee attack speed', 'brave bee attack speed']);
 
 // ---- Rough guesses, in % honey. Nobody has published measured values for these. ----
 const TOKEN = [['Shooting Star', 3], ['Inspire', 2.5], ['Inferno', 2, 'r'], ['Colorless Pulse', 1.5], ['Red and Blue Pulse', 1.5], ['Glob', 1.5], ['Honey Gift', 1.2],

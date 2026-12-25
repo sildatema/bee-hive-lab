@@ -3,7 +3,8 @@ import { COMBOS, COMBO_DATE } from './combos.js';
 import { SIZE, slotXY, placeAt } from './grid.js';
 import { COMBO, nearMisses } from './match.js';
 import { evaluate, makeContext, comboGuess, hasGuess } from './score.js';
-import { explain, rankBoosts, rankStats, blessingGain } from './explain.js';
+import { GEAR, gearFor } from './gear.js';
+import { explain, rankBoosts, rankStats, bestStat, blessingGain } from './explain.js';
 import { encode, decode } from './share.js';
 
 const $ = id => document.getElementById(id);
@@ -45,7 +46,8 @@ const S = {
   context: { col: pickOld(old.col, v => v in COLORS, 'b'), goal: pickOld(old.goal, v => v in GOALS, 'honey'), combos: old.combos !== false,
     style: old.style === 'active' ? 'active' : 'macro',
     lob: old.style && typeof old.lob === 'number' ? Math.min(1, Math.max(0, old.lob)) : 0.1,
-    bless: clampInt(old.bless, 0, 100, 50),
+    gear: pickOld(old.gear, v => Object.hasOwn(GEAR, v), 'late'),
+    bless: old.gear && old.bless != null ? clampInt(old.bless, 0, 100, 80) : null, // null: what fits the gear
     est: Object.fromEntries(Object.entries(old.est ?? {}).filter(([k, v]) => Object.hasOwn(COMBO, k) && Number.isFinite(v))) },
   saved: (Array.isArray(old.saved) ? old.saved : []).filter(s => typeof s?.name === 'string' && unpack(s)),
   brush: { b: 'buoyant', l: 15, g: true, m: '' },
@@ -177,6 +179,8 @@ $('share').onclick = async () => {
   const url = `${location.origin}${location.pathname}#${S.context.col}${encode(hive())}`;
   try { await navigator.clipboard.writeText(url); toast('Link copied. Anyone who opens it sees this hive.'); } catch { prompt('Copy this link:', url); }
 };
+$('gear').innerHTML = Object.entries(GEAR).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
+$('gear').onchange = e => { S.context.gear = e.target.value; recontext(); };
 $('combosOn').onchange = e => { S.context.combos = e.target.checked; recontext(); };
 $('comboNote').textContent = `Test Realm list, ${new Date(`${COMBO_DATE}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
 function drawLoad() {
@@ -242,6 +246,7 @@ function viewScore() {
   ${r.blocked.length ? `<p class="note">In shape but not counted, because a bee already belongs to another combo: ${r.blocked.map(b => esc(COMBO[b.id].name)).join(', ')}.</p>` : ''}
   ${near.length ? `<h2>One bee away</h2><div class="list">${near.map((m, k) => { const c = COMBO[m.id], [, , b, g, mu] = m.need, i = m.slot, now = hive()[i]; return `<div class="item plain"><div><strong>${esc(c.name)}</strong><p>${now ? `${now.g ? 'Gifted ' : ''}${BEE[now.b].name}` : 'Empty slot'} → ${g ? 'gifted ' : ''}${BEE[b].name}${mu ? ` with ${MUTATIONS[mu].name}` : ''} <span class="muted">(column ${i % 5 + 1}, row ${Math.floor(i / 5) + 1})</span></p><p class="muted">${effects(c)}</p></div><button type="button" data-near="${k}">Change it</button></div>`; }).join('')}</div>` : ''}
   ${r.n >= 10 ? `<h2>Buffs from your bees</h2><p class="muted">Average while collecting, from how often each token appears (estimate)</p><table><tbody>${BUFFS.filter(([k]) => r.buffs[k] >= 0.05).map(([k, t, one]) => `<tr><td>${t}</td><td>${one ? `${pct(Math.min(1, r.buffs[k]))} of the time` : `${r.buffs[k].toFixed(1)} stacks`}</td></tr>`).join('')}</tbody></table>` : ''}
+  ${gearList()}
   <h2>All bonuses added up</h2>
   ${totals(r) ? `<table><tbody>${totals(r)}</tbody></table>` : '<p class="muted">No bonuses yet.</p>'}
   ${other.length ? `<details style="margin-top:14px"><summary>Gifted hive bonuses (${other.length})</summary><table><tbody>${other.map(b => `<tr><td>${b.name}</td><td>${esc(b.giftText ?? b.gift)}</td></tr>`).join('')}</tbody></table></details>` : ''}`;
@@ -276,7 +281,7 @@ function viewOptimize() {
   <div class="pair"><span>Best for</span><div class="seg" id="goal"></div></div>
   <div class="pair"><label>Hive slots you own <input type="number" id="oSlots" min="25" max="50" value="${opts.slots}"></label><label>Level of new bees <input type="number" id="oLevel" min="1" max="25" value="${opts.level}"></label><label>Most mythic bees <input type="number" id="oMyth" min="0" max="50" value="${opts.maxMythic}"></label></div>
   <div class="pair"><label class="check"><input type="checkbox" id="oGift" ${opts.gifted ? 'checked' : ''}> New bees are gifted</label><label class="check"><input type="checkbox" id="oMut" ${opts.mutations ? 'checked' : ''}> Allow combos that need mutations</label></div>
-  <div class="pair"><label>Balloon Blessing you usually reach <input type="number" id="oBless" min="0" max="100" value="${S.context.bless}"></label><span class="muted">0 to 100, with about 15 Buoyant Bees</span></div>
+  <div class="pair"><label>Balloon Blessing you usually reach <input type="number" id="oBless" min="0" max="100" value="${ctx.bless}"></label><span class="muted">0 to 100, with about 15 Buoyant Bees${S.context.bless == null ? '. Set from your gear' : ''}</span></div>
   <div class="pair"><label>Combos <select id="oPrefer">${Object.entries(PREFER).map(([k, [t]]) => `<option value="${k}" ${k === opts.prefer ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
   <div class="pair"><label>Lobbed tokens you catch <input type="range" id="oLob" min="0" max="100" step="5" value="${Math.round(S.context.lob * 100)}"> <output id="lobOut">${Math.round(S.context.lob * 100)}%</output></label><label>Search <select id="oEffort"><option value="quick">Quick</option><option value="normal">Normal</option><option value="long">Thorough</option></select></label></div>
   <details ${opts.ban.length ? 'open' : ''}><summary>Bees to leave out (${opts.ban.length})</summary><div class="bans">${BEES.map(b => `<button type="button" data-ban="${b.id}" aria-pressed="${opts.ban.includes(b.id)}">${b.name}</button>`).join('')}</div></details>
@@ -298,23 +303,24 @@ function foundHtml() {
   }).join('') + (list.length ? '<p class="note">These percentages come from an estimate, and it overrates mixed hives compared with guide builds. Use the options as ideas, and test one change at a time in the game before you spend rare items.</p>' : '');
 }
 function boostLine(cells, c) {
-  const b = rankBoosts(cells, c).filter(x => !x.rare).slice(0, 2), s = rankStats(cells, c)[0];
+  const b = rankBoosts(cells, c).filter(x => !x.rare).slice(0, 2), s = bestStat(cells, c);
   return b.length ? `Boost first with ${b.map(x => esc(x.name)).join(' and ')}. Look for ${esc(s.name.toLowerCase())} on beequips and amulets.` : '';
 }
+const gearList = () => { const g = gearFor(S.context.gear, S.context.col); return g.items.length ? `<details style="margin-top:14px"><summary>Gear, badges and nectar counted (${GEAR[S.context.gear].toLowerCase()})</summary><p class="muted">Average amulet rolls, not perfect ones. Change it with Gear at the top.</p><table><tbody>${g.items.map(([n, ...e]) => `<tr><td>${esc(n)}</td><td>${e.map(esc).join(', ')}</td></tr>`).join('')}</tbody></table></details>` : ''; };
 function viewBoosts() {
   if (!result.n) return '<p>Add some bees first. Then this page shows which boosts help this hive most.</p>';
   const h = hive(), up = v => `<span class="${v >= 0.005 ? 'up' : ''}">${signed(v * 100)}</span>`, list = rankBoosts(h, ctx), stats = rankStats(h, ctx), bl = blessingGain(h, ctx);
   const bees = h.filter(Boolean), level = bees.reduce((n, c) => n + c.l, 0) / bees.length, blue = S.context.col === 'b', macro = S.context.style === 'macro';
   const row = b => `<tr><td><strong>${esc(b.name)}</strong><br><span class="muted">${esc(b.time)}. ${esc(b.note ?? b.add.join(', '))}</span></td><td>${up(b.gain)}</td></tr>`;
   return `<h2>Do this first</h2><ul class="why steps">
-  ${blue ? `<li><strong>${macro ? 'Keep the cheap boosts running while you macro' : 'Start with the cheap boosts'}.</strong> Guides keep the Blue Field Booster and Blue Extract going all the time, and add Enzymes and Oil when there is enough fruit.</li>` : '<li><strong>Use the free field booster.</strong> It costs nothing and is ready every 45 minutes. Collect in the field it picks.</li>'}
+  ${blue ? `<li><strong>${macro ? 'Keep the cheap boosts running while you macro' : 'Start with the cheap boosts'}.</strong> Guides keep the Blue Field Booster and Blue Extract going all the time, and add Oil when there is enough fruit.${list.find(b => b.name === 'Enzymes').gain < 0.02 ? ' They also use Enzymes for the convert rate, but its 10% instant conversion cancels that out for this hive.' : ' Enzymes help here too, for the convert rate.'}</li>` : '<li><strong>Use the free field booster.</strong> It costs nothing and is ready every 45 minutes. Collect in the field it picks.</li>'}
   <li><strong>Keep your nectars up.</strong> One guide ranks nectar as the biggest honey buff. Use your planters all the time.</li>
   ${bl != null ? `<li><strong>Raise your Balloon Blessing.</strong> Ten more stacks are worth ${up(bl)} here, every hour you macro. Boost Pine Tree Forest to ×3 or ×4 with Glitter and then Loaded Dice, stay for all 15 minutes to fill balloons, then convert the hive balloon. The blessing lasts 1 hour, and fully converting a balloon refreshes it.</li>` : ''}
   <li><strong>${level < 17 ? 'Save your rare items' : 'Practise before you spend rare items'}.</strong> ${level < 17 ? `Your bees average level ${level.toFixed(0)}. Guides keep Glitter, Super Smoothies and Marshmallow Bees for the endgame, because a honey boost before that is worth only a few hours of macroing.` : 'Guides warn that the first 5 to 10 big boosts usually go badly.'}</li></ul>
   <h2>Boosts for this hive</h2><p class="muted">Honey while the boost is active, with nothing else running (estimate)</p>
   <table><tbody>${list.filter(b => !b.rare).map(row).join('')}</tbody></table>
   <h2>Rare items, best saved for a big boost</h2><table><tbody>${list.filter(b => b.rare).map(row).join('')}</tbody></table>
-  <h2>What to look for on gear</h2><p class="muted">Honey gained from 20% more of each: use it to choose beequips, amulets and gear</p>
+  <h2>What to look for on gear</h2><p class="muted">Honey gained from 20% more of each: use it to choose beequips, amulets and gear</p>${blue ? '<p class="note">Avoid instant conversion on a blue hive. That pollen skips the balloon, so it misses Balloon Blessing, Shimmering Honey and your other bonuses at the hive.</p>' : ''}
   <table><tbody>${stats.map(s => `<tr><td>${esc(s.name)}</td><td>${up(s.gain)}</td></tr>`).join('')}</tbody></table>
   <p class="note">Item numbers come from the wiki. The advice comes from <a href="https://bssmeta.org/guides/boosting">BSSMeta's boosting guide</a>. The gains are this model's estimate.</p>`;
 }
@@ -329,9 +335,9 @@ function viewCompare() {
   <h2>Combos</h2><p><strong>Only in A:</strong> ${only(a, b)}</p><p><strong>Only in B:</strong> ${only(b, a)}</p>
   <h2>Different bees</h2>${diff.length ? `<table><thead><tr><th>Bee</th><th>A</th><th>B</th></tr></thead><tbody>${diff.map(k => `<tr><td>${BEE[k].name}</td><td>${ca[k] ?? 0}</td><td>${cb[k] ?? 0}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Both hives have the same bees.</p>'}`;
 }
-const viewHow = () => `<div class="prose"><h2>What the honey score means</h2><p>100 is a hive of fifty level 10 Basic Bees. A score of 300 means the model expects about three times as much. It is not honey per hour, and it leaves out your gear, beequips, buffs and how you play.</p>
-<h2>From the game</h2><ul><li>Bee stats, gifted hive bonuses and level growth, from the wiki.</li><li>How often every ability token appears, how long it stays, and how strong its buff is. From these, the model works out how many Boost, Focus or Baby Love stacks a hive keeps up.</li><li>Bee passives: Shimmering Honey (Diamond), Balloon Enthusiast (Buoyant), Gathering Bubbles and Gathering Flames.</li><li>Balloon Blessing: at 100 stacks it gives ×4 Capacity and ×2.5 Honey at Hive. Pollen under a balloon goes into the balloon instead of your bag.</li><li>Each source of unique instant conversion works on what the others left: two of 50% make 75%.</li><li>All 204 combo shapes and bonuses. Two fan sites list them identically.</li><li>Columns 2 and 4 sit half a slot higher, so you can copy a layout slot by slot.</li></ul>
-<h2>Estimated for this tool</h2><ul><li>How many tokens you walk over, how many marks you stand in, how many bubbles you pop, and how fast flowers run out of pollen.</li><li>The strength of Beamstorm, pulses, Fetch, Tornado and Glitch. The wiki gives no exact numbers for these.</li><li>Time spent collecting, converting and walking. More convert rate means less time at the hive, so more honey. Its weight is set so that, without combos, a blue macro hive ends up near the guide's Buoyant, Diamond and Tadpole counts.</li><li>How many blessing stacks a hive reaches, from your setting and its number of Buoyant Bees.</li><li>Macro counts fewer lobbed tokens, aimed throws and targets hit, and more walking.</li><li>Shooting Stars, and combos that depend on planters, blooms or gear. You can change each guess in the Combos tab. Combos such as "Focus lobs Buzz Bomb" are worked out from token times.</li><li>Mutations use a middle strength. Digital and Tabby Bee count as half grown.</li></ul>
+const viewHow = () => `<div class="prose"><h2>What the honey score means</h2><p>100 is a hive of fifty level 10 Basic Bees with the same gear, so only compare scores at the same gear level. A score of 300 means the model expects about three times as much. It is not honey per hour, and it leaves out beequips and the items you use. Gear, amulets, badges and nectars are counted at the level you pick at the top.</p>
+<h2>From the game</h2><ul><li>Bee stats, gifted hive bonuses and level growth, from the wiki.</li><li>How often every ability token appears, how long it stays, and how strong its buff is. From these, the model works out how many Boost, Focus or Baby Love stacks a hive keeps up.</li><li>Bee passives: Shimmering Honey (Diamond), Balloon Enthusiast (Buoyant), Gathering Bubbles and Gathering Flames.</li><li>Balloon Blessing: at 100 stacks it gives ×4 Capacity and ×2.5 Honey at Hive. Pollen under a balloon goes into the balloon instead of your bag.</li><li>The stats of masks, bags, belts, boots, guards and tools, the roll ranges of amulets, badge tiers, nectar strengths, and the Pop Star, Scorching Star and Gummy Star passives with Bubble Bloat.</li><li>Each source of unique instant conversion works on what the others left: two of 50% make 75%.</li><li>All 204 combo shapes and bonuses. Two fan sites list them identically.</li><li>Columns 2 and 4 sit half a slot higher, so you can copy a layout slot by slot.</li></ul>
+<h2>Estimated for this tool</h2><ul><li>How many tokens you walk over, how many marks you stand in, how many bubbles you pop, and how fast flowers run out of pollen.</li><li>The strength of Beamstorm, pulses, Fetch, Tornado and Glitch. The wiki gives no exact numbers for these.</li><li>Which gear, badges and nectars belong to mid, late and end game. Amulets get average rolls, not perfect ones, and nectars count as half full.</li><li>Time spent collecting, converting and walking. More convert rate means less time at the hive, so more honey.</li><li>How many blessing stacks a hive reaches, from your setting and the pollen that ends up in balloons. Instant conversion lowers it.</li><li>Macro counts fewer lobbed tokens, aimed throws and targets hit, and more walking.</li><li>Shooting Stars, and combos that depend on planters, blooms or gear. You can change each guess in the Combos tab. Combos such as "Focus lobs Buzz Bomb" are worked out from token times.</li><li>Mutations use a middle strength. Digital and Tabby Bee count as half grown.</li></ul>
 <h2>Assumed combo rules</h2><ul><li>A bee counts for one combo, and the same combo counts once.</li><li>When combos share a bee, the more valuable one counts. The game may choose differently.</li><li>Flipped shapes do not count. Fan sites believe this, but nobody has confirmed it.</li></ul>
 <p>The model likes variety more than guide writers do, so its results score above guide builds. Trust small differences least. Hive Combos were still in the Test Realm when this list was made (${COMBO_DATE}), and they can change.</p></div>`;
 function drawView() {
@@ -354,7 +360,7 @@ $('view').addEventListener('change', e => {
   else if (t.id === 'oGift' || t.id === 'oMut') { opts[t.id === 'oGift' ? 'gifted' : 'mutations'] = t.checked; $('usable')?.replaceWith(document.createRange().createContextualFragment(usable())); }
   else if (t.id === 'oPrefer') opts.prefer = t.value;
   else if (t.id === 'oEffort') opts.effort = t.value;
-  else if (t.id === 'oBless') { S.context.bless = clampInt(t.value, 0, 100, S.context.bless); recontext(); }
+  else if (t.id === 'oBless') { S.context.bless = clampInt(t.value, 0, 100, ctx.bless); recontext(); }
   else if (t.id === 'oLob') { S.context.lob = t.value / 100; recontext(); }
   persist();
 });
@@ -391,7 +397,7 @@ function drawTop() {
   seg($('field'), Object.fromEntries(Object.entries(COLORS).map(([k, [n, c]]) => [k, `<span class="dot" style="background:${c}"></span>${n}`])), S.context.col, k => { S.context.col = k; recontext(); });
   seg($('style'), STYLES, S.context.style, k => { S.context.style = k; S.context.lob = k === 'macro' ? 0.1 : 0.6; recontext(); });
   seg($('which'), { A: 'Hive A', B: 'Hive B' }, S.cur, k => { S.cur = k; S.first = null; drawTop(); refresh(); });
-  $('combosOn').checked = S.context.combos;
+  $('combosOn').checked = S.context.combos; $('gear').value = S.context.gear;
 }
 /** A shared hive opens as Hive B. Your Hive A is never touched, and an existing Hive B is kept under your saved hives. */
 function openLink() {

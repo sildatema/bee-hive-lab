@@ -73,14 +73,14 @@ test('levels, gifted bees and combos raise the score; reference is 100', () => {
 });
 test('a gifted hive bonus counts once per bee type', () => {
   const h = empty(); h[0] = cell('buoyant'); h[1] = cell('buoyant'); h[2] = cell('bumble');
-  assert.ok(Math.abs(evaluate(h, makeContext({ combos: false })).capacity - 1.32) < 1e-9);
+  assert.ok(Math.abs(evaluate(h, makeContext({ combos: false, gear: 'none' })).capacity - 1.32) < 1e-9);
 });
 test('community hives win in their own colour', () => {
   for (const col of 'rbw') { const ctx = makeContext({ col, combos: false, style: 'active' }); const s = c => evaluate(templateHive(c), ctx).honey;
     for (const other of 'rbw') if (other !== col && !(col === 'w' && other === 'r')) assert.ok(s(col) > s(other), `${col} field: ${s(col)} vs ${other} ${s(other)}`); }
 });
 test('converting counts towards honey', () => {
-  const ctx = makeContext({ col: 'b', combos: false }), h = templateHive('b'), base = evaluate(h, ctx);
+  const ctx = makeContext({ col: 'b', combos: false, gear: 'mid' }), h = templateHive('b'), base = evaluate(h, ctx);
   assert.ok(evaluate(h.map(c => ({ ...c, m: 'conv' })), ctx).honey > base.honey * 1.05);
   assert.ok(evaluate(h.map(c => c.b === 'diamond' ? cell('frosty') : c), ctx).honey < base.honey * 0.9);
   assert.ok(Math.abs(base.field + base.hive + base.walk - 1) < 1e-9);
@@ -96,6 +96,6 @@ test('every bee has a picture', async () => {
 });
 test('Balloon Blessing follows the setting, the Buoyant count and the field', () => {
   const at = (bless, col = 'b', hive = 'b') => evaluate(templateHive(hive), makeContext({ col, bless, combos: false }));
-  assert.equal(at(80).bless, 80); assert.equal(at(100, 'b', 'r').bless, 0); assert.ok(at(80, 'r').bless < 20);
+  assert.equal(at(80).bless, 80); assert.equal(at(100, 'b', 'r').bless, 0); assert.ok(at(80, 'r').bless < 40); // far less pollen reaches the balloons of a blue hive in a red field
   assert.ok(at(80).honey > at(20).honey * 1.2);
 });

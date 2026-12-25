@@ -42,8 +42,14 @@ test('share codes survive a round trip; bad ones are refused', () => {
   assert.deepEqual(decode(encode(h)), h);
   for (const bad of ['', '1', 'zzz', encode(h).slice(0, -4), '2' + encode(h).slice(1), encode(h) + '%', null, undefined, '1' + '_'.repeat(134)]) assert.equal(decode(bad), null);
 });
-test('a blue macro hive is built on Buoyant, Diamond and Tadpole, as guides do', () => {
-  const [r] = optimize(Array(50).fill(null), makeContext({ combos: false }), { steps: 5000, runs: 1 });
-  const n = id => count(r.cells, b => b.id === id);
-  assert.ok(n('buoyant') >= 10 && n('diamond') >= 5 && n('tadpole') >= 3, `${n('buoyant')} ${n('diamond')} ${n('tadpole')}`);
+for (const [gear, least] of [['mid', { buoyant: 9, diamond: 5, tadpole: 3 }], ['late', { buoyant: 7, diamond: 2, tadpole: 4 }]])
+  test(`a blue macro hive in ${gear} gear is built on Buoyant, Diamond and Tadpole, and loses honey from instant conversion`, () => {
+    const ctx = makeContext({ combos: false, gear }), [r] = optimize(Array(50).fill(null), ctx, { steps: 16000, runs: 1 });
+    for (const id in least) { const n = count(r.cells, b => b.id === id); assert.ok(n >= least[id], `${n} ${id}`); }
+    assert.ok(count(r.cells, b => b.id === 'vector') < 10);
+    assert.ok(evaluate(r.cells, { ...ctx, extra: ['+20% Instant Conversion'] }).honey < evaluate(r.cells, ctx).honey);
+  });
+test('with combos, a late blue macro still loses honey from instant conversion', () => {
+  const ctx = makeContext(), [r] = optimize(Array(50).fill(null), ctx, { steps: 12000, runs: 1, comboBonus: 0.03 });
+  assert.ok(evaluate(r.cells, { ...ctx, extra: ['+20% Instant Conversion'] }).honey < evaluate(r.cells, ctx).honey);
 });

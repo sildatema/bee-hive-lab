@@ -5,6 +5,9 @@ import { BEES, cell, templateHive } from '../js/bees.js';
 import { TOKENS, TI, TOKEN_NAMES, perSecond, tokenRule, grantRule, gatherRule } from '../js/tokens.js';
 import { parseEffect } from '../js/effects.js';
 import { evaluate, makeContext } from '../js/score.js';
+import { GEAR, gearFor } from '../js/gear.js';
+import { SCORED } from '../js/effects.js';
+import { explain, rankStats, bestStat } from '../js/explain.js';
 const near = (a, b, d = 0.01) => assert.ok(Math.abs(a - b) <= d * Math.abs(b), `${a} is not ${b}`);
 const ctx = makeContext({ combos: false }), H = (h, c = ctx) => evaluate(h, c);
 const swap = (h, from, to) => h.map(c => c.b === from ? { ...c, ...to } : c);
@@ -53,4 +56,29 @@ test('combo texts are read as rules', () => {
   const g = grantRule('Blue Boost grants +5% Unique Instant Conversion per Stack'); assert.ok(g.stack); assert.equal(parseEffect(g.text).v, 0.05);
   const own = makeContext(); for (const c of COMBOS) assert.ok(Number.isFinite(own.weight(c.id)), c.id);
   const b = templateHive('b'); assert.ok(evaluate(b, own, [{ id: 'evapor-hate' }]).ic > evaluate(b, own, []).ic + 0.2); // 10 Blue Boost stacks x 5%
+});
+test('gear: every stat is read and counted, and better gear gives better numbers', () => {
+  for (const g of Object.keys(GEAR)) for (const col of 'brw') for (const [name, ...effects] of gearFor(g, col).items) for (const t of effects) { const p = parseEffect(t); assert.ok(p && SCORED.has(p.stat), `${name}: ${t}`); }
+  for (const col of 'brw') { const at = Object.keys(GEAR).map(gear => evaluate(templateHive(col), makeContext({ col, gear, combos: false }))); for (let i = 1; i < at.length; i++) { assert.ok(at[i].pollen > at[i - 1].pollen); assert.ok(at[i].convert > at[i - 1].convert); } }
+});
+test('instant conversion costs a blue macro honey, and helps a red hive', () => {
+  const gain = (col, gear) => { const c = makeContext({ col, gear, combos: false }), h = templateHive(col); return evaluate(h, { ...c, extra: ['+20% Instant Conversion'] }).honey / evaluate(h, c).honey - 1; };
+  for (const gear of ['mid', 'late', 'end']) { assert.ok(gain('b', gear) < 0, gear); assert.ok(gain('r', gear) > 0, gear); }
+});
+test('instant conversion also costs Balloon Blessing', () => {
+  const c = makeContext({ combos: false, bless: 60 }), h = templateHive('b');
+  assert.ok(evaluate(h, { ...c, extra: ['+40% Instant Conversion'] }).bless < evaluate(h, c).bless - 3);
+});
+test('blue hives are never told to look for instant conversion', () => {
+  for (const gear of Object.keys(GEAR)) for (const style of ['macro', 'active']) for (const h of [templateHive('b'), templateHive('r'), Array.from({ length: 50 }, () => cell('demon'))]) {
+    const c = makeContext({ gear, style }); assert.notEqual(bestStat(h, c).name, 'Instant conversion'); assert.ok(!explain(h, c).some(x => x.title === 'What holds it back' && /instant conversion would/.test(x.text)));
+  }
+});
+test('honey at hive multipliers and nectars count', () => {
+  const c = makeContext({ combos: false }), h = templateHive('b'), at = t => evaluate(h, { ...c, extra: [t] }).honey / evaluate(h, c).honey;
+  assert.ok(at('x1.5 Honey At Hive') > 1.2); assert.ok(at('+15% Honey At Hive') > 1.03); assert.ok(at('x1.5 Blue Convert Rate') > 1.01);
+});
+test('marks surge at most 5 times each, so more Vector Bees stop helping', () => {
+  const c = makeContext({ col: 'w', combos: false }), part = n => evaluate(Array.from({ length: 50 }, (_, i) => cell(i < n ? 'vector' : 'stubborn')), c).parts.mark;
+  assert.ok(part(40) / part(20) < 2.5, String(part(40) / part(20)));
 });

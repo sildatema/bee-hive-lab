@@ -1,5 +1,6 @@
 // Explains a hive by taking parts away and scoring it again, and ranks boosts by scoring the hive with each one active.
 import { BEE } from './bees.js';
+import { fullNectars } from './gear.js';
 import { COMBO } from './match.js';
 import { evaluate, hasGuess } from './score.js';
 import { parseEffect } from './effects.js';
@@ -62,7 +63,7 @@ export function explain(cells, ctx, before = null) {
   const combos = r.active.map(a => ({ id: a.id, loss: 1 - metric(evaluate(cells, ctx, r.active.filter(x => x.id !== a.id)), goal) / full })).filter(x => x.loss > 0.004).sort((a, b) => b.loss - a.loss).slice(0, 3);
   for (const { id, loss } of combos) out.push({ title: COMBO[id].name, text: `Gives ${comboReason(id)}.`, loss });
   if (goal === 'honey') {
-    const top = Math.max(r.hive, r.field, r.walk), best = rankStats(cells, ctx)[0], tip = ` Of the stats on gear, ${best.name.toLowerCase()} would help this hive most.`;
+    const top = Math.max(r.hive, r.field, r.walk), best = bestStat(cells, ctx), tip = ` Of the stats on gear, ${best.name.toLowerCase()} would help this hive most.`;
     out.push({ title: 'What holds it back', text: top === r.hive ? `Converting takes ${pc(r.hive)} of the time, more than anything else.${tip}`
       : top === r.walk ? `Walking takes ${pc(r.walk)} of the time, because the bag fills quickly.${tip}` : `Collecting already takes ${pc(r.field)} of the time, so converting keeps up well.${tip}` });
   }
@@ -76,10 +77,10 @@ export function explain(cells, ctx, before = null) {
 
 const NAME = { b: 'Blue', r: 'Red', w: 'White' };
 /** Item numbers from the wiki, read 2026-12-25 */
-export const boosts = col => [
+export const boosts = (col, gear = 'none') => [
   { name: col === 'w' ? 'Field Booster (Mountain Top)' : `${NAME[col]} Field Booster`, time: '15 min, free every 45 min', add: ['x2 Pollen'], note: `+100% pollen or more in a random ${col === 'w' ? '' : `${NAME[col].toLowerCase()} `}field. Only counts in the field it picks.` },
   ...(col === 'w' ? [] : [{ name: `${NAME[col]} Extract`, time: '10 min', add: [`x1.25 ${NAME[col]} Pollen`] }]),
-  ...(col === 'b' ? [{ name: 'Comforting Nectar (full)', time: 'up to 24 hours, from planters', add: ['x1.5 Blue Pollen'], note: '×1.1 to ×1.5 blue pollen, depending on the hours left.' }] : []),
+  ...fullNectars(gear, col).map(n => ({ name: `${n.name} (full)`, time: 'up to 24 hours, from planters', add: n.add, note: `${n.text}.${n.counted ? ' The gain is for filling it from 12 to 24 hours.' : ''}` })),
   { name: 'Enzymes', time: '10 min', add: ['x1.25 Convert Rate', '+10% Instant Conversion'] },
   { name: 'Tropical Drink', time: '10 min', add: ['x1.25 White Pollen', '+5% Critical Chance', '+10% Instant Conversion'] },
   { name: 'Glue', time: '10 min', add: ['x1.25 Bee Gather Pollen', 'x1.25 Tool Pollen'] },
@@ -89,8 +90,10 @@ export const boosts = col => [
 ];
 export function rankBoosts(cells, ctx) {
   const base = evaluate(cells, ctx).honey;
-  return base ? boosts(ctx.col).map(b => ({ ...b, gain: evaluate(cells, { ...ctx, extra: b.add }).honey / base - 1 })).sort((a, b) => b.gain - a.gain) : [];
+  return base ? boosts(ctx.col, ctx.gear).map(b => ({ ...b, gain: evaluate(cells, { ...ctx, extra: b.add }).honey / base - 1 })).sort((a, b) => b.gain - a.gain) : [];
 }
+/** The best stat to look for. Blue hives never get instant conversion advice: that pollen skips the balloon, Balloon Blessing and every bonus at the hive. */
+export const bestStat = (cells, ctx) => rankStats(cells, ctx).find(s => !(ctx.col === 'b' && s.name === 'Instant conversion'));
 /** What +20% of each stat would do: a guide for beequips, amulets and gear */
 export function rankStats(cells, ctx) {
   const base = evaluate(cells, ctx).honey, c = NAME[ctx.col];

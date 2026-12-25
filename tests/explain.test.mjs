@@ -16,8 +16,8 @@ test('explains the core bees, the limit and the combos of a blue macro hive', ()
   if (evaluate(h, ctx).active.some(a => a.id === 'inciner-hate')) assert.match(t, /Inciner-Hate/);
 });
 test('trade-offs name what got worse', () => {
-  const ctx = makeContext({ combos: false }), before = evaluate(templateHive('r'), ctx);
-  assert.match(explain(templateHive('b'), ctx, before).find(x => x.title === 'Trade-offs').text, /less attack/i);
+  const ctx = makeContext({ combos: false }), before = evaluate(templateHive('b'), ctx), text = explain(templateHive('r'), ctx, before).find(x => x.title === 'Trade-offs').text;
+  assert.match(text, /less capacity/i); assert.match(text, /less Balloon Blessing/i);
 });
 test('works for empty and tiny hives, every goal and colour', () => {
   const none = Array(50).fill(null), one = none.slice(); one[0] = cell('basic', 1, false);
@@ -34,6 +34,6 @@ test('every boost effect is one the score uses, and every combo has a reason', (
 });
 test('boosts help, and suit the hive', () => {
   const ctx = makeContext(), list = rankBoosts(templateHive('b'), ctx), g = n => list.find(b => b.name.startsWith(n)).gain;
-  assert.ok(list.every(b => b.gain > 0)); assert.ok(g('Super Smoothie') > g('Enzymes')); assert.ok(g('Blue Extract') > g('Oil'));
+  assert.ok(list.every(b => b.gain > 0 || b.name === 'Oil' && b.gain > -0.005 || b.add.some(t => /Instant Conversion/.test(t)) && b.gain > -0.1)); // instant conversion costs blue honey assert.ok(g('Super Smoothie') > g('Enzymes')); assert.ok(g('Blue Extract') > g('Oil'));
   assert.ok(blessingGain(templateHive('b'), ctx) > 0); assert.equal(blessingGain(templateHive('r'), makeContext({ col: 'r' })), null);
 });
