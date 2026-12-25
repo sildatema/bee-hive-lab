@@ -3,6 +3,7 @@ import { COMBOS, COMBO_DATE } from './combos.js';
 import { SIZE, slotXY, placeAt } from './grid.js';
 import { COMBO, nearMisses } from './match.js';
 import { evaluate, makeContext, comboGuess, hasGuess } from './score.js';
+import { explain, rankBoosts, rankStats, blessingGain } from './explain.js';
 import { encode, decode } from './share.js';
 
 const $ = id => document.getElementById(id);
@@ -196,7 +197,7 @@ $('save').onclick = () => {
 $('forget').onclick = () => { const s = S.saved[S.loaded]; if (s && confirm(`Delete the saved hive "${s.name}"?`)) { S.saved.splice(S.loaded, 1); persist(); drawLoad(); } };
 
 /* ---------- right side ---------- */
-const TABS = { score: 'Bonuses', combos: 'Combos', optimize: 'Optimizer', compare: 'Compare', how: 'How it works' };
+const TABS = { score: 'Bonuses', combos: 'Combos', optimize: 'Optimizer', boosts: 'Boosts', compare: 'Compare', how: 'How it works' };
 function drawTabs() {
   $('tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button type="button" role="tab" aria-selected="${k === S.tab}" data-k="${k}">${v}</button>`).join('');
 }
@@ -212,6 +213,9 @@ const signed = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`;
 /** Small picture of a hive with its combos outlined, in the same colours as the list next to it */
 const miniHive = (cells, active) => `<svg class="mini" viewBox="0 0 412 788" role="img" aria-label="Layout of this hive">${cells.map((c, i) => { const { x, y } = slotXY(i), X = x * 78, Y = y * 37.5; return `<polygon points="${hexPoints(X, Y, 0.03)}" fill="${c ? COLORS[BEE[c.b].col][1] : 'var(--cell-empty)'}"/>${c ? `<image class="f-${BEE[c.b].col}" href="${face(c.b)}" x="${X + 20}" y="${Y + 7}" width="60" height="60"/>` : ''}`; }).join('')}${active.map((a, n) => a.slots.map(s => { const { x, y } = slotXY(s); return `<polygon points="${hexPoints(x * 78, y * 37.5, 0.07)}" fill="none" stroke="${RING[n % RING.length]}" stroke-width="8" stroke-linejoin="round"/>`; }).join('')).join('')}</svg>`;
 const timeBar = r => `<div class="time" role="img" aria-label="Estimated time: ${pct(r.field)} collecting, ${pct(r.hive)} converting, ${pct(r.walk)} walking"><div style="flex:${r.field}" class="t1"></div><div style="flex:${r.hive}" class="t2"></div><div style="flex:${r.walk}" class="t3"></div></div><p class="muted keys"><span><i class="t1"></i>Collecting ${pct(r.field)}</span><span><i class="t2"></i>Converting ${pct(r.hive)}</span><span><i class="t3"></i>Walking ${pct(r.walk)}</span></p>`;
+
+const loss = v => v == null ? '' : ` <span class="muted">(${v >= 0.005 ? `−${pct(v)}` : 'under 1%'} without)</span>`;
+const whyList = list => `<ul class="why">${list.map(x => `<li><strong>${esc(x.title)}</strong>${loss(x.loss)}: ${esc(x.text)}</li>`).join('')}</ul>`;
 
 function totals(r) {
   const names = new Set([...Object.keys(r.add), ...Object.keys(r.mul), ...Object.keys(r.flat)]);
@@ -230,6 +234,7 @@ function viewScore() {
   return `<div><span class="big">${num(r.honey)}</span> <span class="muted">honey score in a ${COLORS[S.context.col][0].toLowerCase()} field (estimate)</span></div>
   <div class="nums"><div><b>${num(r.attack)}</b><span>Total attack</span></div><div><b>×${r.capacity.toFixed(2)}</b><span>Capacity</span></div><div><b>${num(r.convert)}/s</b><span>Convert rate</span></div><div><b>${pct(r.ic)}</b><span>Converts instantly (est.)</span></div>${S.context.col === 'b' || r.bless >= 1 ? `<div><b>×${Math.round(r.bless)}</b><span>Balloon Blessing (est.)</span></div>` : ''}<div><b>${r.n}/50</b><span>Bees</span></div></div>
   ${r.n ? timeBar(r) : ''}
+  ${r.n >= 10 ? `<details class="whybox" ${S.whyOpen === false ? '' : 'open'}><summary>Why this hive works</summary>${whyList(explain(hive(), ctx))}<p class="muted">From the same estimate as the score. “Without” means that combo is broken, or those bees are swapped for plain Stubborn Bees.</p></details>` : ''}
   ${dup.length ? `<p class="note">${dup.map(([b, n]) => `${n} ${BEE[b].name} Bees`).join(' and ')}: the game allows one of each event bee.</p>` : ''}
   <h2>Active combos (${r.active.length})</h2>
   ${!S.context.combos ? '<p class="muted">Hive Combos are switched off, as in the main game before the Beesmas update.</p>' : r.active.length ? `<div class="list">${r.active.map((a, n) => { const c = COMBO[a.id]; return `<div class="item plain"><div><strong><span class="dot" style="background:${RING[n % RING.length]}"></span>${esc(c.name)}</strong><p>${effects(c)}</p></div><span class="muted">${S.context.goal === 'honey' ? signed(ctx.weight(a.id) * 100) : ''}</span></div>`; }).join('')}</div>` : '<p class="muted">None yet. Open Combos to place one.</p>'}
@@ -284,10 +289,32 @@ function foundHtml() {
     return `<div class="result"><h3>Option ${k + 1}: ${key === 'capacity' ? `×${e.capacity.toFixed(2)}` : num(e[key])} ${key === 'honey' ? 'honey score' : name}${d == null ? '' : ` <span class="${d >= 0 ? 'up' : 'down'}">${signed(d)}</span>`}</h3>
     <div class="res">${miniHive(r.cells, e.active)}<div>
     <p class="muted">Honey ${num(e.honey)}, convert rate ${num(e.convert)}/s, capacity ×${e.capacity.toFixed(2)}, attack ${num(e.attack)}</p>${timeBar(e)}
-    <p>${composition(r.cells).map(([b, n]) => `${n} ${BEE[b].name}`).join(', ')}</p>
-    ${reasons ? `<div><strong>${e.active.length} active combos</strong><ul class="why">${reasons}</ul></div>` : ''}</div></div>
+    <p class="muted">${composition(r.cells).map(([b, n]) => `${n} ${BEE[b].name}`).join(', ')}</p>
+    <div><strong>Why it works</strong>${whyList(explain(r.cells, c, before))}<p class="muted">An estimate, like the score. “Without” means that combo is broken, or those bees are swapped for plain Stubborn Bees.</p><p>${boostLine(r.cells, c)}</p></div>
+    ${reasons ? `<details><summary>${e.active.length} active combos</summary><ul class="why">${reasons}</ul></details>` : ''}</div></div>
     <div class="pair" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="main" data-use="${k}">Use in Hive ${S.cur}</button><button type="button" data-other="${k}">Put in Hive ${S.cur === 'A' ? 'B' : 'A'}</button></div></div>`;
   }).join('') + (list.length ? '<p class="note">These percentages come from an estimate, and it overrates mixed hives compared with guide builds. Use the options as ideas, and test one change at a time in the game before you spend rare items.</p>' : '');
+}
+function boostLine(cells, c) {
+  const b = rankBoosts(cells, c).filter(x => !x.rare).slice(0, 2), s = rankStats(cells, c)[0];
+  return b.length ? `Boost first with ${b.map(x => esc(x.name)).join(' and ')}. Look for ${esc(s.name.toLowerCase())} on beequips and amulets.` : '';
+}
+function viewBoosts() {
+  if (!result.n) return '<p>Add some bees first. Then this page shows which boosts help this hive most.</p>';
+  const h = hive(), up = v => `<span class="${v >= 0.005 ? 'up' : ''}">${signed(v * 100)}</span>`, list = rankBoosts(h, ctx), stats = rankStats(h, ctx), bl = blessingGain(h, ctx);
+  const bees = h.filter(Boolean), level = bees.reduce((n, c) => n + c.l, 0) / bees.length, blue = S.context.col === 'b', macro = S.context.style === 'macro';
+  const row = b => `<tr><td><strong>${esc(b.name)}</strong><br><span class="muted">${esc(b.time)}. ${esc(b.note ?? b.add.join(', '))}</span></td><td>${up(b.gain)}</td></tr>`;
+  return `<h2>Do this first</h2><ul class="why steps">
+  ${blue ? `<li><strong>${macro ? 'Keep the cheap boosts running while you macro' : 'Start with the cheap boosts'}.</strong> Guides keep the Blue Field Booster and Blue Extract going all the time, and add Enzymes and Oil when there is enough fruit.</li>` : '<li><strong>Use the free field booster.</strong> It costs nothing and is ready every 45 minutes. Collect in the field it picks.</li>'}
+  <li><strong>Keep your nectars up.</strong> One guide ranks nectar as the biggest honey buff. Use your planters all the time.</li>
+  ${bl != null ? `<li><strong>Raise your Balloon Blessing.</strong> Ten more stacks are worth ${up(bl)} here, every hour you macro. Boost Pine Tree Forest to ×3 or ×4 with Glitter and then Loaded Dice, stay for all 15 minutes to fill balloons, then convert the hive balloon. The blessing lasts 1 hour, and fully converting a balloon refreshes it.</li>` : ''}
+  <li><strong>${level < 17 ? 'Save your rare items' : 'Practise before you spend rare items'}.</strong> ${level < 17 ? `Your bees average level ${level.toFixed(0)}. Guides keep Glitter, Super Smoothies and Marshmallow Bees for the endgame, because a honey boost before that is worth only a few hours of macroing.` : 'Guides warn that the first 5 to 10 big boosts usually go badly.'}</li></ul>
+  <h2>Boosts for this hive</h2><p class="muted">Honey while the boost is active, with nothing else running (estimate)</p>
+  <table><tbody>${list.filter(b => !b.rare).map(row).join('')}</tbody></table>
+  <h2>Rare items, best saved for a big boost</h2><table><tbody>${list.filter(b => b.rare).map(row).join('')}</tbody></table>
+  <h2>What to look for on gear</h2><p class="muted">Honey gained from 20% more of each: use it to choose beequips, amulets and gear</p>
+  <table><tbody>${stats.map(s => `<tr><td>${esc(s.name)}</td><td>${up(s.gain)}</td></tr>`).join('')}</tbody></table>
+  <p class="note">Item numbers come from the wiki. The advice comes from <a href="https://bssmeta.org/guides/boosting">BSSMeta's boosting guide</a>. The gains are this model's estimate.</p>`;
 }
 function viewCompare() {
   const a = evaluate(S.hives.A, ctx), b = evaluate(S.hives.B, ctx);
@@ -306,9 +333,10 @@ const viewHow = () => `<div class="prose"><h2>What the honey score means</h2><p>
 <h2>Assumed combo rules</h2><ul><li>A bee counts for one combo, and the same combo counts once.</li><li>When combos share a bee, the more valuable one counts. The game may choose differently.</li><li>Flipped shapes do not count. Fan sites believe this, but nobody has confirmed it.</li></ul>
 <p>The model likes variety more than guide writers do, so its results score above guide builds. Trust small differences least. Hive Combos were still in the Test Realm when this list was made (${COMBO_DATE}), and they can change.</p></div>`;
 function drawView() {
-  $('view').innerHTML = { score: viewScore, combos: viewCombos, optimize: viewOptimize, compare: viewCompare, how: viewHow }[S.tab]();
+  $('view').innerHTML = { score: viewScore, combos: viewCombos, optimize: viewOptimize, boosts: viewBoosts, compare: viewCompare, how: viewHow }[S.tab]();
   if (S.tab === 'optimize') { seg($('goal'), GOALS, S.context.goal, k => { S.context.goal = k; recontext(); }); $('oEffort').value = opts.effort; }
 }
+$('view').addEventListener('toggle', e => { if (e.target.matches('.whybox')) S.whyOpen = e.target.open; }, true);
 $('view').addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'cq') { S.filter.q = t.value; $('clist').innerHTML = comboList(); }

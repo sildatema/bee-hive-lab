@@ -22,6 +22,7 @@ Use the date you saved the page, then run `npm test`.
 - `js/bees.js`: bee stats, plus the estimated ability strengths
 - `js/score.js`: the scoring model and its constants
 - `js/optimize.js`: the search
+- `js/explain.js`: why a hive works, and which boosts suit it
 - `js/app.js`: the interface
 - `img/bees`: bee art
 

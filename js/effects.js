@@ -11,7 +11,7 @@ export const SCORED = new Set(['pollen', 'red pollen', 'blue pollen', 'white pol
   'buzz bomb pollen', 'bubble pollen', 'flame pollen', 'pulse pollen', 'triangulate pollen', 'mark ability pollen', 'tool pollen', 'collector speed',
   'bee gather pollen', 'bee ability pollen', 'mythic bee pollen', 'legendary bee pollen', 'epic bee pollen', 'rare bee pollen', 'event bee pollen',
   'basic bee pollen', 'tabby bee pollen', 'gifted bee pollen', 'capacity', 'red field capacity', 'blue field capacity', 'white field capacity',
-  'convert rate', 'convert rate at hive', 'hive balloon convert rate', 'instant conversion', 'unique instant conversion', 'instant red conversion', 'instant blue conversion',
+  'bee movespeed', 'player movespeed', 'convert rate', 'convert rate at hive', 'hive balloon convert rate', 'instant conversion', 'unique instant conversion', 'instant red conversion', 'instant blue conversion',
   'instant white conversion', 'unique instant red conversion', 'instant bomb conversion', 'unique instant bomb conversion', 'instant blue bomb conversion',
   'unique instant buzz bomb conversion', 'instant pulse conversion', 'instant bee gather conversion', 'unique instant bee gather conversion',
   'unique instant triangulate conversion', 'critical chance', 'critical power', 'super-crit chance', 'super-crit power', 'honey from tokens',

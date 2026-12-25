@@ -52,6 +52,7 @@ function run(cells, ctx, active) {
     else if (!p.pct) flat[p.stat] = (flat[p.stat] ?? 0) + p.v;
     else add[p.stat] = (add[p.stat] ?? 0) + p.v;
   };
+  for (const text of ctx.extra ?? []) apply(parseEffect(text)); // boosts that are active right now
   const M = s => Math.max(0, 1 + (add[s] ?? 0)) * (mul[s] ?? 1);
   const A = s => add[s] ?? 0;
 
@@ -71,7 +72,7 @@ function run(cells, ctx, active) {
     const b = BEE[c.b], g = c.g ? 1.5 : 1, up = c.l - 1, mv = c.m ? MUTATIONS[c.m].v : 0;
     const group = M(b.rar + ' bee pollen') * (c.g ? M('gifted bee pollen') : 1) * (b.id === 'basic' || b.id === 'tabby' ? M(b.id + ' bee pollen') : 1);
     const awake = b.nrg === Infinity ? 1 : 1 - 3 / (b.nrg * (1 + 0.05 * up) * (c.m === 'nrg' ? mv : 1) + 3);
-    const speed = 1 + 0.15 * ((b.spd * (1 + 0.03 * up) + (c.m === 'spd' ? mv : 0)) / 14 - 1);
+    const speed = 1 + 0.15 * ((b.spd * (1 + 0.03 * up) * M('bee movespeed') + (c.m === 'spd' ? mv : 0)) / 14 - 1);
     gather += b.ga / b.gt * (1 + 0.05 * up) * g * (c.m === 'gath' ? mv : 1) * group * awake * speed * (b.col === ctx.col ? 1.2 : 1);
     convert += b.ca / b.ct * (1 + 0.1 * up) * g * (c.m === 'conv' ? mv : 1);
     const isB = b.id === 'brave', isL = b.id === 'lion';
@@ -126,7 +127,7 @@ function run(cells, ctx, active) {
 
   const conv = convert * M('convert rate') * M('convert rate at hive') ;
   // Seconds at the hive and walking, per second of collecting
-  const hiveTime = K.convert * (bag + balloon / M('hive balloon convert rate')) / conv, walkTime = K.travel * STYLE[ctx.style].travel * bag / (capacity * (1 + BLESSING.capacity * bless / 100));
+  const hiveTime = K.convert * (bag + balloon / M('hive balloon convert rate')) / conv, walkTime = K.travel * STYLE[ctx.style].travel * bag / M('player movespeed') / (capacity * (1 + BLESSING.capacity * bless / 100));
   const field = 1 / (1 + hiveTime + walkTime);
   const honeyX = M('honey per pollen') * (1 + (A('honey at hive') + BLESSING.honey * bless / 100) * (1 - instant)) * (1 + A('honey from instant conversion') * instant)
     * (1 + 0.12 * S('honeymark', 1.2)) * (1 + 0.05 * S('gift', 1) * M('honey from tokens') + 0.04 * (M('honey from tokens') + BLESSING.tokens * aura - 1))
@@ -149,9 +150,9 @@ export function makeContext(options = {}) {
   return ctx;
 }
 
-/** honey is an index: 100 = fifty level 10 Basic Bees in the same field. */
-export function evaluate(cells, ctx) {
-  const { active, blocked } = ctx.combos ? pickActive(findCombos(cells), ctx.weight) : { active: [], blocked: [] };
+/** `only` scores with exactly these active combos. honey is an index: 100 = fifty level 10 Basic Bees in the same field. */
+export function evaluate(cells, ctx, only = null) {
+  const { active, blocked } = only ? { active: only, blocked: [] } : ctx.combos ? pickActive(findCombos(cells), ctx.weight) : { active: [], blocked: [] };
   const r = run(cells, ctx, active);
   return { ...r, honey: r.honey / ctx.unit, goal: goalValue(r, ctx.goal), active, blocked };
 }
