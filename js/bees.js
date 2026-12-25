@@ -44,7 +44,7 @@ export const BEES = [
   B('Cobalt', 'b', 'event', 10, 4, 140, 3, 7, 35, 18.2, '+15% Instant Blue Conversion', ['Blue Pulse', 'Blue Bomb Sync'], { pulse: 9 }, { bluesync: 1 }, { crit: 0.05, ic: 0.1 }),
   B('Crimson', 'r', 'event', 10, 4, 140, 3, 7, 35, 18.2, '+15% Instant Red Conversion', ['Red Pulse', 'Red Bomb Sync'], { pulse: 9 }, { redsync: 1 }, { crit: 0.05, ic: 0.1 }),
   // Digital and Tabby grow over time. Half of their maximum growth is assumed.
-  B('Digital', 'w', 'event', 72, 4, 580, 4, 8, 20, 11.9, '+1% Bee Ability Pollen', ['Glitch', 'Mind Hack', '★ Map Corruption'], {}, { glitch: 1 }, { crit: 0.1 }),
+  B('Digital', 'w', 'event', 72, 4, 580, 4, 8, 20, 11.9, '+1% Bee Ability Pollen', ['Glitch', 'Mind Hack', '★ Map Corruption'], {}, { glitch: 1 }, { crit: 0.1, giftText: '+1% Ability Duplication Chance' }),
   B('Festive', 'r', 'event', 40, 4, 150, 1, 1, 20, 16.1, 'x1.25 Convert Rate at Hive', ['Festive Gift', 'Honey Mark', 'Red Bomb+'], { redbomb: 5 }, { honeymark: 0.7 }),
   B('Gummy', 'w', 'event', 10, 4, 700, 4, 3, 50, 14, '+5% Honey Per Pollen', ['Gumdrop Barrage', 'Glob'], { goo: 10 }),
   B('Photon', 'w', 'event', 20, 2, 240, 2, 4, Infinity, 21, '+5% Instant Conversion', ['Beamstorm', 'Haste'], { beam: 10 }, { haste: 1 }, { ic: 0.2 }),

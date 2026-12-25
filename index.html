@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hive Lab: Bee Swarm hive and combo planner</title>
+<meta name="description" content="Build Bee Swarm Simulator hives, see every combo and bonus, and let the optimizer look for a better layout.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 28'%3E%3Cpath d='M8 1h16l7 13-7 13H8L1 14z' fill='%23e9a31d' stroke='%238a5406' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Hive Lab</h1>
+  <div class="seg" id="field" role="radiogroup" aria-label="Field colour"></div>
+  <label class="switch"><input type="checkbox" id="combosOn"> <span>Hive Combos <small id="comboNote"></small></span></label>
+</header>
+<main>
+  <section class="panel palette" aria-label="Bees">
+    <div class="tools" id="tools" role="radiogroup" aria-label="Tool"></div>
+    <p class="hint" id="toolHint"></p>
+    <div class="brush">
+      <label>Level <input type="number" id="level" min="1" max="25" inputmode="numeric"></label>
+      <label class="check"><input type="checkbox" id="gifted"> Gifted</label>
+      <label>Mutation <select id="mutation"></select></label>
+      <button type="button" id="applyAll" title="Give every bee in this hive this level and gifted setting">Set level for all</button>
+    </div>
+    <input type="search" id="beeSearch" placeholder="Find a bee" aria-label="Find a bee">
+    <div id="bees" class="bees"></div>
+  </section>
+
+  <section class="stage" aria-label="Hive">
+    <div class="stagebar">
+      <div class="seg" id="which" role="radiogroup" aria-label="Which hive"></div>
+      <button type="button" id="undo">Undo</button>
+      <button type="button" id="clear">Clear</button>
+      <button type="button" id="share">Copy link</button>
+    </div>
+    <div class="wax"><div class="hive" id="hive"></div></div>
+    <div class="stagebar under">
+      <select id="load" aria-label="Load a hive"></select>
+      <button type="button" id="save">Save hive</button>
+      <button type="button" id="forget" hidden>Delete saved</button>
+    </div>
+  </section>
+
+  <section class="panel side" aria-label="Results">
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div id="view" role="tabpanel" tabindex="-1"></div>
+  </section>
+</main>
+<footer>Unofficial fan tool, not affiliated with Onett or Roblox. Bee stats from the <a href="https://bee-swarm-simulator.fandom.com/wiki/Bees">Bee Swarm Simulator Wiki</a> (CC BY-SA). Combo list from <a href="https://bss-tools.com/hive-combos">BSS Tools</a>, checked against <a href="https://dachazeyna.com/en/bss/combos">Dacha Zeyna</a>.</footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Hive Lab needs JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
