@@ -38,7 +38,7 @@ export const BEES = [
   B('Fuzzy', 'w', 'mythic', 100, 6, 40, 6, 3, 50, 11.9, 'x1.1 Bomb Power', ['Fuzz Bombs', 'Buzz Bomb+', '★ Pollen Haze'], { buzzbomb: 7 }),
   B('Precise', 'r', 'mythic', 20, 4, 80, 4, 8, 40, 11.2, '+3% Super-Crit Chance', ['Target Practice'], { target: 25 }, { focus: 0.3 }, { crit: 0.05, scrit: 0.03 }),
   B('Spicy', 'r', 'mythic', 14, 4, 300, 2, 5, 20, 14, '+25% Flame Duration', ['Inferno', 'Rage', '★ Flame Fuel'], { flame: 28 }, { rage: 0.5 }),
-  B('Tadpole', 'b', 'mythic', 10, 6, 120, 4, 1, 10, 11.2, '+25% Bubble Duration', ['Blue Boost', 'Summon Frog', '★ Baby Love'], { bubble: 26 }, { blueboost: 0.5, love: 0.2 }),
+  B('Tadpole', 'b', 'mythic', 10, 6, 120, 4, 1, 10, 11.2, '+25% Bubble Duration', ['Blue Boost', 'Summon Frog', '★ Baby Love'], { bubble: 42 }, { blueboost: 0.5, love: 0.2 }),
   B('Vector', 'w', 'mythic', 18, 4, 144, 2.72, 5, 45.6, 16.24, '+15% Mark Duration', ['Pollen Mark+', 'Triangulate', '★ Mark Surge'], { mark: 9, triangulate: 13 }, { pollenmark: 0.15 }),
   B('Bear', 'w', 'event', 15, 2, 200, 2, 5, 35, 14, '+10% Pollen', ['Bear Morph'], {}, { morph: 1 }),
   B('Cobalt', 'b', 'event', 10, 4, 140, 3, 7, 35, 18.2, '+15% Instant Blue Conversion', ['Blue Pulse', 'Blue Bomb Sync'], { pulse: 9 }, { bluesync: 1 }, { crit: 0.05, ic: 0.1 }),

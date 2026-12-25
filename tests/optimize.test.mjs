@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BEE, cell, templateHive } from '../js/bees.js';
+import { COMBOS } from '../js/combos.js';
+import { PLACES } from '../js/match.js';
 import { evaluate, makeContext } from '../js/score.js';
 import { optimize } from '../js/optimize.js';
 import { encode, decode } from '../js/share.js';
@@ -39,4 +41,9 @@ test('share codes survive a round trip; bad ones are refused', () => {
   const h = templateHive('w'); h[3] = cell('rage', 25, false, 'rate'); h[4] = cell('windy', 1, true, 'crit');
   assert.deepEqual(decode(encode(h)), h);
   for (const bad of ['', '1', 'zzz', encode(h).slice(0, -4), '2' + encode(h).slice(1), encode(h) + '%', null, undefined, '1' + '_'.repeat(134)]) assert.equal(decode(bad), null);
+});
+test('a blue macro hive is built on Buoyant, Diamond and Tadpole, as guides do', () => {
+  const [r] = optimize(Array(50).fill(null), makeContext({ combos: false }), { steps: 5000, runs: 1 });
+  const n = id => count(r.cells, b => b.id === id);
+  assert.ok(n('buoyant') >= 10 && n('diamond') >= 5 && n('tadpole') >= 3, `${n('buoyant')} ${n('diamond')} ${n('tadpole')}`);
 });

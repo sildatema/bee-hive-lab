@@ -23,9 +23,12 @@ Use the date you saved the page, then run `npm test`.
 - `js/score.js`: the scoring model and its constants
 - `js/optimize.js`: the search
 - `js/app.js`: the interface
+- `img/bees`: bee art
 
 ## Credits
 
 Bee stats: [Bee Swarm Simulator Wiki](https://bee-swarm-simulator.fandom.com/wiki/Bees) (CC BY-SA). Combos: [BSS Tools](https://bss-tools.com/hive-combos), checked against [Dacha Zeyna](https://dachazeyna.com/en/bss/combos). Guide builds: [BSSMeta](https://bssmeta.org/guides/hive-meta).
+
+Bee art © Onett, from Bee Swarm Simulator, used with permission. It is not covered by any licence this project gives.
 
 Unofficial fan project, not affiliated with Onett or Roblox.

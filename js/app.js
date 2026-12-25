@@ -11,6 +11,9 @@ const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
 const num = v => Math.round(v).toLocaleString('en-US');
 const COLORS = { b: ['Blue', 'var(--blue)'], r: ['Red', 'var(--red)'], w: ['White', 'var(--white)'] };
 const RING = ['#0b3d91', '#b0126e', '#0a6b57', '#5b21b6', '#111111', '#9a1b1b', '#0e7490', '#4d5b00', '#7a3b00', '#1d4d1f'];
+const STYLES = { macro: 'Macro', active: 'Playing myself' };
+const PREFER = { worth: ['Only when worth it', 0], prefer: ['Prefer combos', 0.03], most: ['As many as possible', 0.12] };
+const face = id => `img/bees/${id}.webp`;
 const TOOLS = {
   place: ['Place', 'Pick a bee below, then click slots. Hold and drag to fill several.'],
   style: ['Restyle', 'Click bees to give them the level, gifted and mutation set here.'],
@@ -29,16 +32,18 @@ const store = {
 const pack = cells => ({ code: encode(cells), locks: cells.flatMap((c, i) => c?.k ? [i] : []) });
 const unpack = p => { const cells = decode(p?.code); if (!cells) return null; for (const i of Array.isArray(p.locks) ? p.locks : []) if (cells[i]) cells[i].k = true; return cells; };
 const old = store.get(), pickOld = (v, ok, d) => ok(v) ? v : d;
-const opts = { slots: 50, level: 15, gifted: true, mutations: false, maxMythic: 50, ban: [], effort: 'normal' };
+const opts = { slots: 50, level: 15, gifted: true, mutations: false, maxMythic: 50, ban: [], effort: 'normal', prefer: 'prefer' };
 if (old.opts && typeof old.opts === 'object') {
   opts.slots = clampInt(old.opts.slots, 25, 50, 50); opts.level = clampInt(old.opts.level, 1, 25, 15); opts.maxMythic = clampInt(old.opts.maxMythic, 0, 50, 50);
-  opts.gifted = old.opts.gifted !== false; opts.mutations = old.opts.mutations === true; opts.ban = (Array.isArray(old.opts.ban) ? old.opts.ban : []).filter(b => Object.hasOwn(BEE, b));
+  opts.gifted = old.opts.gifted !== false; opts.mutations = old.opts.mutations === true; if (Object.hasOwn(PREFER, old.opts.prefer)) opts.prefer = old.opts.prefer; opts.ban = (Array.isArray(old.opts.ban) ? old.opts.ban : []).filter(b => Object.hasOwn(BEE, b));
 }
 const S = {
   hives: { A: unpack(old.A) ?? templateHive('b'), B: unpack(old.B) ?? blank() },
   cur: old.cur === 'B' ? 'B' : 'A',
   context: { col: pickOld(old.col, v => v in COLORS, 'b'), goal: pickOld(old.goal, v => v in GOALS, 'honey'), combos: old.combos !== false,
-    lob: typeof old.lob === 'number' ? Math.min(1, Math.max(0, old.lob)) : 0.5,
+    style: old.style === 'active' ? 'active' : 'macro',
+    lob: old.style && typeof old.lob === 'number' ? Math.min(1, Math.max(0, old.lob)) : 0.1,
+    bless: clampInt(old.bless, 0, 100, 50),
     est: Object.fromEntries(Object.entries(old.est ?? {}).filter(([k, v]) => Object.hasOwn(COMBO, k) && Number.isFinite(v))) },
   saved: (Array.isArray(old.saved) ? old.saved : []).filter(s => typeof s?.name === 'string' && unpack(s)),
   brush: { b: 'buoyant', l: 15, g: true, m: '' },
@@ -72,7 +77,7 @@ function drawHive() {
   hive().forEach((c, i) => {
     const el = slots[i], b = c && BEE[c.b], m = c?.m && MUTATIONS[c.m];
     el.className = `slot${b ? ` col-${b.col}` : ''}${S.first === i ? ' first' : ''}`;
-    el.innerHTML = b ? `<i></i><span class="t">${c.g ? '<span class="star">★</span>' : ''}${c.k ? ' 🔒' : ''}</span><span class="n">${b.name}</span><span class="u">${c.l}${m ? ` <span class="mut" style="background:${m.color}">${m.short}</span>` : ''}</span>` : '<i></i>';
+    el.innerHTML = b ? `<i></i><img src="${face(b.id)}" alt="" draggable="false">${c.k ? '<span class="t">🔒</span>' : ''}<span class="n">${b.name}</span><span class="u">${c.g ? '<span class="star">★</span>' : ''}${c.l}${m ? ` <span class="mut" style="background:${m.color}">${m.short}</span>` : ''}</span>` : '<i></i>';
     const where = `column ${i % 5 + 1}, row ${Math.floor(i / 5) + 1} from the bottom`;
     el.setAttribute('aria-label', b ? `${c.g ? 'Gifted ' : ''}${b.name} Bee level ${c.l}${m ? `, ${m.name} mutation` : ''}${c.k ? ', locked' : ''}, ${where}` : `Empty slot, ${where}`);
   });
@@ -152,7 +157,7 @@ function drawBees() {
   const q = $('beeSearch').value.trim().toLowerCase();
   $('bees').innerHTML = ['mythic', 'event', 'legendary', 'epic', 'rare', 'common'].map(r => {
     const list = BEES.filter(b => b.rar === r && b.id.includes(q));
-    return list.length ? `<h3>${r[0].toUpperCase() + r.slice(1)}</h3><div class="row">${list.map(b => `<button type="button" class="bee col-${b.col}" data-b="${b.id}" aria-pressed="${b.id === S.brush.b}" title="${esc(`${b.name} Bee. Gifted bonus: ${b.giftText ?? b.gift}. ${b.tokens.length ? `Abilities: ${b.tokens.join(', ')}` : 'No abilities'}`)}">${b.name}</button>`).join('')}</div>` : '';
+    return list.length ? `<h3>${r[0].toUpperCase() + r.slice(1)}</h3><div class="row">${list.map(b => `<button type="button" class="bee col-${b.col}" data-b="${b.id}" aria-pressed="${b.id === S.brush.b}" title="${esc(`${b.name} Bee. Gifted bonus: ${b.giftText ?? b.gift}. ${b.tokens.length ? `Abilities: ${b.tokens.join(', ')}` : 'No abilities'}`)}"><img src="${face(b.id)}" alt="" draggable="false"><span>${b.name}</span></button>`).join('')}</div>` : '';
   }).join('') || '<p class="muted">No bee with that name.</p>';
 }
 function drawBrush() { $('level').value = S.brush.l; $('gifted').checked = S.brush.g; $('mutation').value = S.brush.m; }
@@ -198,11 +203,15 @@ function drawTabs() {
 $('tabs').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { S.tab = b.dataset.k; drawTabs(); drawView(); } };
 const shape = c => {
   const w = Math.max(256, Math.max(...c.slots.map(s => s[0])) * 78 + 100), h = Math.max(...c.slots.map(s => s[1])) * 37.5 + 75;
-  return `<svg viewBox="-3 -3 ${w + 6} ${h + 6}" role="img" aria-label="Shape of ${esc(c.name)}">${c.slots.map(([x, y, b, g, m]) => `<polygon points="${hexPoints(x * 78, y * 37.5, 0.03)}" fill="${COLORS[BEE[b].col][1]}" stroke="var(--wax-deep)" stroke-width="4"/><text x="${x * 78 + 50}" y="${y * 37.5 + 44}" text-anchor="middle" font-size="${BEE[b].name.length > 8 ? 16 : BEE[b].name.length > 6 ? 18 : 21}" font-weight="700" fill="#1d1a12">${BEE[b].name}</text>${g ? `<text x="${x * 78 + 50}" y="${y * 37.5 + 22}" text-anchor="middle" font-size="18" fill="#8a4b00">★</text>` : ''}${m ? `<circle cx="${x * 78 + 50}" cy="${y * 37.5 + 60}" r="7" fill="${MUTATIONS[m].color}" stroke="#222"/>` : ''}`).join('')}</svg>`;
+  return `<svg viewBox="-3 -3 ${w + 6} ${h + 6}" role="img" aria-label="Shape of ${esc(c.name)}">${c.slots.map(([x, y, b, g, m]) => `<polygon points="${hexPoints(x * 78, y * 37.5, 0.03)}" fill="${COLORS[BEE[b].col][1]}" stroke="var(--wax-deep)" stroke-width="4"/><image class="f-${BEE[b].col}" href="${face(b)}" x="${x * 78 + 21}" y="${y * 37.5 + 5}" width="58" height="58"/>${g ? `<text x="${x * 78 + 25}" y="${y * 37.5 + 68}" font-size="22" fill="#8a4b00">★</text>` : ''}${m ? `<circle cx="${x * 78 + 68}" cy="${y * 37.5 + 62}" r="7" fill="${MUTATIONS[m].color}" stroke="#222"/>` : ''}`).join('')}</svg>`;
 };
 const effects = c => c.effects.map(esc).join('<br>');
 const needs = c => { const g = c.slots.filter(s => s[3]).length, m = [...new Set(c.slots.map(s => s[4]).filter(Boolean))].map(k => MUTATIONS[k].name); return [g ? (g === c.slots.length ? 'all gifted' : `${g} gifted`) : '', m.length ? `${m.join(' and ')} mutation` : ''].filter(Boolean).join(', '); };
 const signed = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`;
+
+/** Small picture of a hive with its combos outlined, in the same colours as the list next to it */
+const miniHive = (cells, active) => `<svg class="mini" viewBox="0 0 412 788" role="img" aria-label="Layout of this hive">${cells.map((c, i) => { const { x, y } = slotXY(i), X = x * 78, Y = y * 37.5; return `<polygon points="${hexPoints(X, Y, 0.03)}" fill="${c ? COLORS[BEE[c.b].col][1] : 'var(--cell-empty)'}"/>${c ? `<image class="f-${BEE[c.b].col}" href="${face(c.b)}" x="${X + 20}" y="${Y + 7}" width="60" height="60"/>` : ''}`; }).join('')}${active.map((a, n) => a.slots.map(s => { const { x, y } = slotXY(s); return `<polygon points="${hexPoints(x * 78, y * 37.5, 0.07)}" fill="none" stroke="${RING[n % RING.length]}" stroke-width="8" stroke-linejoin="round"/>`; }).join('')).join('')}</svg>`;
+const timeBar = r => `<div class="time" role="img" aria-label="Estimated time: ${pct(r.field)} collecting, ${pct(r.hive)} converting, ${pct(r.walk)} walking"><div style="flex:${r.field}" class="t1"></div><div style="flex:${r.hive}" class="t2"></div><div style="flex:${r.walk}" class="t3"></div></div><p class="muted keys"><span><i class="t1"></i>Collecting ${pct(r.field)}</span><span><i class="t2"></i>Converting ${pct(r.hive)}</span><span><i class="t3"></i>Walking ${pct(r.walk)}</span></p>`;
 
 function totals(r) {
   const names = new Set([...Object.keys(r.add), ...Object.keys(r.mul), ...Object.keys(r.flat)]);
@@ -219,7 +228,8 @@ function viewScore() {
   const near = S.context.combos ? nearMisses(hive(), r.active, ctx.weight, 6) : [];
   const other = [...new Map(hive().filter(c => c?.g).map(c => [c.b, BEE[c.b]])).values()];
   return `<div><span class="big">${num(r.honey)}</span> <span class="muted">honey score in a ${COLORS[S.context.col][0].toLowerCase()} field (estimate)</span></div>
-  <div class="nums"><div><b>${num(r.attack)}</b><span>Total attack</span></div><div><b>×${r.capacity.toFixed(2)}</b><span>Capacity</span></div><div><b>${num(r.convert)}/s</b><span>Convert rate</span></div><div><b>${pct(r.field)}</b><span>Time in field (est.)</span></div><div><b>${r.n}/50</b><span>Bees</span></div></div>
+  <div class="nums"><div><b>${num(r.attack)}</b><span>Total attack</span></div><div><b>×${r.capacity.toFixed(2)}</b><span>Capacity</span></div><div><b>${num(r.convert)}/s</b><span>Convert rate</span></div><div><b>${pct(r.ic)}</b><span>Converts instantly (est.)</span></div>${S.context.col === 'b' || r.bless >= 1 ? `<div><b>×${Math.round(r.bless)}</b><span>Balloon Blessing (est.)</span></div>` : ''}<div><b>${r.n}/50</b><span>Bees</span></div></div>
+  ${r.n ? timeBar(r) : ''}
   ${dup.length ? `<p class="note">${dup.map(([b, n]) => `${n} ${BEE[b].name} Bees`).join(' and ')}: the game allows one of each event bee.</p>` : ''}
   <h2>Active combos (${r.active.length})</h2>
   ${!S.context.combos ? '<p class="muted">Hive Combos are switched off, as in the main game before the Beesmas update.</p>' : r.active.length ? `<div class="list">${r.active.map((a, n) => { const c = COMBO[a.id]; return `<div class="item plain"><div><strong><span class="dot" style="background:${RING[n % RING.length]}"></span>${esc(c.name)}</strong><p>${effects(c)}</p></div><span class="muted">${S.context.goal === 'honey' ? signed(ctx.weight(a.id) * 100) : ''}</span></div>`; }).join('')}</div>` : '<p class="muted">None yet. Open Combos to place one.</p>'}
@@ -245,12 +255,22 @@ function viewCombos() {
 }
 const composition = cells => Object.entries(cells.reduce((n, c) => { if (c) n[c.b] = (n[c.b] ?? 0) + 1; return n; }, {})).sort((a, b) => b[1] - a[1]);
 const delta = (a, b) => b ? (a / b - 1) * 100 : null;
+function usable() {
+  if (!S.context.combos) return '<p class="note">Hive Combos are switched off at the top of the page, so the optimizer ignores them.</p>';
+  const why = c => c.slots.some(s => opts.ban.includes(s[2])) ? 'ban' : !opts.mutations && c.slots.some(s => s[4]) ? 'mut' : !opts.gifted && c.slots.some(s => s[3]) ? 'gift' : '';
+  const n = COMBOS.reduce((o, c) => { const w = why(c); o[w] = (o[w] ?? 0) + 1; return o; }, {});
+  const skipped = [n.mut && `${n.mut} need mutations`, n.gift && `${n.gift} need gifted bees`, n.ban && `${n.ban} use a bee you left out`].filter(Boolean);
+  return `<p id="usable">The optimizer can use ${n[''] ?? 0} of the ${COMBOS.length} combos.${skipped.length ? ` Skipped: ${skipped.join(', ')}.` : ''}</p>`;
+}
 function viewOptimize() {
   const locked = hive().filter(c => c?.k).length;
   return `<div class="form"><p>${locked ? `${locked} locked ${locked === 1 ? 'bee stays' : 'bees stay'} where ${locked === 1 ? 'it is' : 'they are'}. Every other slot may change.` : 'Nothing is locked, so every slot may change. Use the Lock tool to keep bees you already have.'}</p>
+  ${usable()}
   <div class="pair"><span>Best for</span><div class="seg" id="goal"></div></div>
   <div class="pair"><label>Hive slots you own <input type="number" id="oSlots" min="25" max="50" value="${opts.slots}"></label><label>Level of new bees <input type="number" id="oLevel" min="1" max="25" value="${opts.level}"></label><label>Most mythic bees <input type="number" id="oMyth" min="0" max="50" value="${opts.maxMythic}"></label></div>
   <div class="pair"><label class="check"><input type="checkbox" id="oGift" ${opts.gifted ? 'checked' : ''}> New bees are gifted</label><label class="check"><input type="checkbox" id="oMut" ${opts.mutations ? 'checked' : ''}> Allow combos that need mutations</label></div>
+  <div class="pair"><label>Balloon Blessing you usually reach <input type="number" id="oBless" min="0" max="100" value="${S.context.bless}"></label><span class="muted">0 to 100, with about 15 Buoyant Bees</span></div>
+  <div class="pair"><label>Combos <select id="oPrefer">${Object.entries(PREFER).map(([k, [t]]) => `<option value="${k}" ${k === opts.prefer ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
   <div class="pair"><label>Lobbed tokens you catch <input type="range" id="oLob" min="0" max="100" step="5" value="${Math.round(S.context.lob * 100)}"> <output id="lobOut">${Math.round(S.context.lob * 100)}%</output></label><label>Search <select id="oEffort"><option value="quick">Quick</option><option value="normal">Normal</option><option value="long">Thorough</option></select></label></div>
   <details ${opts.ban.length ? 'open' : ''}><summary>Bees to leave out (${opts.ban.length})</summary><div class="bans">${BEES.map(b => `<button type="button" data-ban="${b.id}" aria-pressed="${opts.ban.includes(b.id)}">${b.name}</button>`).join('')}</div></details>
   <div><button type="button" class="main" id="run">${S.worker ? 'Stop' : 'Find better hives'}</button></div><progress id="bar" max="1" value="0" ${S.worker ? '' : 'hidden'} aria-label="Search progress"></progress></div><div id="found">${foundHtml()}</div>`;
@@ -260,11 +280,12 @@ function foundHtml() {
   const { list, before, goal, c } = S.results, name = GOALS[goal].toLowerCase();
   return list.map((r, k) => {
     const e = evaluate(r.cells, c), key = goal === 'honey' ? 'honey' : goal, d = before.n ? delta(e[key], before[key]) : null;
-    const reasons = [...e.active].sort((a, b) => c.weight(b.id) - c.weight(a.id)).slice(0, 6).map(a => `<li><strong>${esc(COMBO[a.id].name)}</strong>: ${COMBO[a.id].effects.map(esc).join(', ')}</li>`).join('');
+    const reasons = e.active.map((a, n) => `<li><span class="dot" style="background:${RING[n % RING.length]}"></span><strong>${esc(COMBO[a.id].name)}</strong>: ${COMBO[a.id].effects.map(esc).join(', ')}</li>`).join('');
     return `<div class="result"><h3>Option ${k + 1}: ${key === 'capacity' ? `×${e.capacity.toFixed(2)}` : num(e[key])} ${key === 'honey' ? 'honey score' : name}${d == null ? '' : ` <span class="${d >= 0 ? 'up' : 'down'}">${signed(d)}</span>`}</h3>
-    <p class="muted">Honey ${num(e.honey)}, attack ${num(e.attack)}, capacity ×${e.capacity.toFixed(2)}</p>
+    <div class="res">${miniHive(r.cells, e.active)}<div>
+    <p class="muted">Honey ${num(e.honey)}, convert rate ${num(e.convert)}/s, capacity ×${e.capacity.toFixed(2)}, attack ${num(e.attack)}</p>${timeBar(e)}
     <p>${composition(r.cells).map(([b, n]) => `${n} ${BEE[b].name}`).join(', ')}</p>
-    ${reasons ? `<div><strong>Combos doing the most</strong><ul style="margin:4px 0 0;padding-left:20px">${reasons}</ul></div>` : ''}
+    ${reasons ? `<div><strong>${e.active.length} active combos</strong><ul class="why">${reasons}</ul></div>` : ''}</div></div>
     <div class="pair" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="main" data-use="${k}">Use in Hive ${S.cur}</button><button type="button" data-other="${k}">Put in Hive ${S.cur === 'A' ? 'B' : 'A'}</button></div></div>`;
   }).join('') + (list.length ? '<p class="note">These percentages come from an estimate, and it overrates mixed hives compared with guide builds. Use the options as ideas, and test one change at a time in the game before you spend rare items.</p>' : '');
 }
@@ -275,13 +296,13 @@ function viewCompare() {
   const ca = Object.fromEntries(composition(S.hives.A)), cb = Object.fromEntries(composition(S.hives.B));
   const diff = Object.keys({ ...ca, ...cb }).filter(k => (ca[k] ?? 0) !== (cb[k] ?? 0)).sort((x, y) => Math.abs((cb[y] ?? 0) - (ca[y] ?? 0)) - Math.abs((cb[x] ?? 0) - (ca[x] ?? 0)));
   const only = (x, y) => x.active.filter(m => !y.active.some(n => n.id === m.id)).map(m => esc(COMBO[m.id].name)).join(', ') || 'none';
-  return `<table><thead><tr><th></th><th>Hive A</th><th>Hive B</th><th>B against A</th></tr></thead><tbody>${row('Honey score (est.)', a.honey, b.honey, num)}${row('Attack', a.attack, b.attack, num)}${row('Capacity', a.capacity, b.capacity, v => `×${v.toFixed(2)}`)}${row('Convert rate', a.convert, b.convert, num)}${row('Instant conversion (est.)', a.ic, b.ic, v => pct(v))}${row('Critical chance (est.)', a.crit, b.crit, v => pct(v))}</tbody></table>
+  return `<table><thead><tr><th></th><th>Hive A</th><th>Hive B</th><th>B against A</th></tr></thead><tbody>${row('Honey score (est.)', a.honey, b.honey, num)}${row('Attack', a.attack, b.attack, num)}${row('Capacity', a.capacity, b.capacity, v => `×${v.toFixed(2)}`)}${row('Convert rate', a.convert, b.convert, num)}${row('Instant conversion (est.)', a.ic, b.ic, v => pct(v))}${row('Time converting (est.)', a.hive, b.hive, v => pct(v))}${row('Critical chance (est.)', a.crit, b.crit, v => pct(v))}</tbody></table>
   <h2>Combos</h2><p><strong>Only in A:</strong> ${only(a, b)}</p><p><strong>Only in B:</strong> ${only(b, a)}</p>
   <h2>Different bees</h2>${diff.length ? `<table><thead><tr><th>Bee</th><th>A</th><th>B</th></tr></thead><tbody>${diff.map(k => `<tr><td>${BEE[k].name}</td><td>${ca[k] ?? 0}</td><td>${cb[k] ?? 0}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Both hives have the same bees.</p>'}`;
 }
 const viewHow = () => `<div class="prose"><h2>What the honey score means</h2><p>100 is a hive of fifty level 10 Basic Bees. A score of 300 means the model expects about three times as much. It is not honey per hour, and it leaves out your gear, beequips, buffs and how you play.</p>
-<h2>From the game</h2><ul><li>Bee stats, gifted hive bonuses and level growth, from the wiki.</li><li>All 204 combo shapes and bonuses. Two fan sites list them identically.</li><li>Columns 2 and 4 sit half a slot higher, so you can copy a layout slot by slot.</li></ul>
-<h2>Estimated for this tool</h2><ul><li>How much pollen each bee's abilities bring in. This is tuned so that guide builds do well in their own colour.</li><li>Crits, conversion and time spent in the field.</li><li>Combos with a trigger, such as "Fetch lobs Buzz Bomb". You can change each guess in the Combos tab.</li><li>Mutations use a middle strength. Digital and Tabby Bee count as half grown.</li></ul>
+<h2>From the game</h2><ul><li>Bee stats, gifted hive bonuses and level growth, from the wiki.</li><li>Balloon Blessing: at 100 stacks it gives ×4 Capacity and ×2.5 Honey at Hive. Balloon pollen is converted at the hive.</li><li>All 204 combo shapes and bonuses. Two fan sites list them identically.</li><li>Columns 2 and 4 sit half a slot higher, so you can copy a layout slot by slot.</li></ul>
+<h2>Estimated for this tool</h2><ul><li>How much pollen each bee's abilities bring in. This is tuned so that guide builds do well in their own colour.</li><li>Time spent collecting, converting and walking. More convert rate means less time at the hive, so more honey. Its weight is set so that, without combos, a blue macro hive ends up near the guide's Buoyant, Diamond and Tadpole counts.</li><li>How many blessing stacks a hive reaches, from your setting and its number of Buoyant Bees.</li><li>Macro counts fewer lobbed tokens, aimed throws and targets hit, and more walking.</li><li>Crits.</li><li>Combos with a trigger, such as "Fetch lobs Buzz Bomb". You can change each guess in the Combos tab.</li><li>Mutations use a middle strength. Digital and Tabby Bee count as half grown.</li></ul>
 <h2>Assumed combo rules</h2><ul><li>A bee counts for one combo, and the same combo counts once.</li><li>When combos share a bee, the more valuable one counts. The game may choose differently.</li><li>Flipped shapes do not count. Fan sites believe this, but nobody has confirmed it.</li></ul>
 <p>The model likes variety more than guide writers do, so its results score above guide builds. Trust small differences least. Hive Combos were still in the Test Realm when this list was made (${COMBO_DATE}), and they can change.</p></div>`;
 function drawView() {
@@ -300,9 +321,10 @@ $('view').addEventListener('change', e => {
   else if (t.id === 'oSlots') t.value = opts.slots = clampInt(t.value, 25, 50, opts.slots);
   else if (t.id === 'oLevel') t.value = opts.level = clampInt(t.value, 1, 25, opts.level);
   else if (t.id === 'oMyth') t.value = opts.maxMythic = clampInt(t.value, 0, 50, opts.maxMythic);
-  else if (t.id === 'oGift') opts.gifted = t.checked;
-  else if (t.id === 'oMut') opts.mutations = t.checked;
+  else if (t.id === 'oGift' || t.id === 'oMut') { opts[t.id === 'oGift' ? 'gifted' : 'mutations'] = t.checked; $('usable')?.replaceWith(document.createRange().createContextualFragment(usable())); }
+  else if (t.id === 'oPrefer') opts.prefer = t.value;
   else if (t.id === 'oEffort') opts.effort = t.value;
+  else if (t.id === 'oBless') { S.context.bless = clampInt(t.value, 0, 100, S.context.bless); recontext(); }
   else if (t.id === 'oLob') { S.context.lob = t.value / 100; recontext(); }
   persist();
 });
@@ -311,14 +333,14 @@ $('view').addEventListener('click', e => {
   if (d.place) { S.placing = d.place; S.first = null; drawTools(); toast(`Click a slot to place ${COMBO[d.place].name}.`); if (innerWidth <= 760) $('hive').scrollIntoView({ block: 'center' }); }
   else if (d.unest) { delete S.context.est[d.unest]; recontext(); }
   else if (d.near) { const m = nearMisses(hive(), result.active, ctx.weight, 6)[+d.near]; if (!m) return; const [, , bee, g, mu] = m.need, now = hive()[m.slot]; remember(); hive()[m.slot] = cell(bee, now?.l ?? S.brush.l, !!g || (now?.g ?? S.brush.g), mu); refresh(); }
-  else if (d.ban) { opts.ban = opts.ban.includes(d.ban) ? opts.ban.filter(x => x !== d.ban) : [...opts.ban, d.ban]; b.setAttribute('aria-pressed', opts.ban.includes(d.ban)); b.closest('details').querySelector('summary').textContent = `Bees to leave out (${opts.ban.length})`; persist(); }
+  else if (d.ban) { opts.ban = opts.ban.includes(d.ban) ? opts.ban.filter(x => x !== d.ban) : [...opts.ban, d.ban]; b.setAttribute('aria-pressed', opts.ban.includes(d.ban)); b.closest('details').querySelector('summary').textContent = `Bees to leave out (${opts.ban.length})`; $('usable')?.replaceWith(document.createRange().createContextualFragment(usable())); persist(); }
   else if (b.id === 'run') S.worker ? stopRun() : startRun();
   else if (d.use) { remember(); setHive(S.results.list[+d.use].cells); refresh(); toast(`Hive ${S.cur} updated. Undo brings the old one back.`); }
   else if (d.other) { const o = S.cur === 'A' ? 'B' : 'A'; S.undo[o].push(S.hives[o]); setHive(S.results.list[+d.other].cells, o); S.tab = 'compare'; drawTabs(); refresh(); toast(`Placed in Hive ${o}.`); }
 });
 function stopRun() { S.worker?.terminate(); S.worker = null; if (S.tab === 'optimize') drawView(); }
 function startRun() {
-  const [steps, runs] = { quick: [6000, 3], normal: [16000, 4], long: [45000, 6] }[opts.effort], context = structuredClone(S.context), goal = context.goal, c = ctx, before = result;
+  const [steps, runs] = { quick: [6000, 2], normal: [16000, 4], long: [45000, 6] }[opts.effort], context = structuredClone(S.context), goal = context.goal, c = ctx, before = result;
   S.results = null;
   const w = S.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   w.onmessage = ({ data }) => {
@@ -328,7 +350,7 @@ function startRun() {
     stopRun();
   };
   w.onerror = () => { if (w === S.worker) { toast('The search could not start in this browser.'); stopRun(); } };
-  w.postMessage({ cells: hive(), context, options: { slots: opts.slots, level: opts.level, gifted: opts.gifted, mutations: opts.mutations, maxMythic: opts.maxMythic, ban: opts.ban, steps, runs, seed: Date.now() % 1e9 } });
+  w.postMessage({ cells: hive(), context, options: { slots: opts.slots, level: opts.level, gifted: opts.gifted, mutations: opts.mutations, maxMythic: opts.maxMythic, ban: opts.ban, comboBonus: PREFER[opts.prefer][1], steps, runs, seed: Date.now() % 1e9 } });
   drawView();
 }
 
@@ -337,6 +359,7 @@ function refresh() { result = evaluate(hive(), ctx); drawHive(); $('undo').disab
 function recontext() { ctx = makeContext(S.context); drawTop(); refresh(); }
 function drawTop() {
   seg($('field'), Object.fromEntries(Object.entries(COLORS).map(([k, [n, c]]) => [k, `<span class="dot" style="background:${c}"></span>${n}`])), S.context.col, k => { S.context.col = k; recontext(); });
+  seg($('style'), STYLES, S.context.style, k => { S.context.style = k; S.context.lob = k === 'macro' ? 0.1 : 0.6; recontext(); });
   seg($('which'), { A: 'Hive A', B: 'Hive B' }, S.cur, k => { S.cur = k; S.first = null; drawTop(); refresh(); });
   $('combosOn').checked = S.context.combos;
 }

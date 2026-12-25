@@ -76,6 +76,26 @@ test('a gifted hive bonus counts once per bee type', () => {
   assert.ok(Math.abs(evaluate(h, makeContext({ combos: false })).capacity - 1.32) < 1e-9);
 });
 test('community hives win in their own colour', () => {
-  for (const col of 'rbw') { const ctx = makeContext({ col, combos: false }); const s = c => evaluate(templateHive(c), ctx).honey;
+  for (const col of 'rbw') { const ctx = makeContext({ col, combos: false, style: 'active' }); const s = c => evaluate(templateHive(c), ctx).honey;
     for (const other of 'rbw') if (other !== col && !(col === 'w' && other === 'r')) assert.ok(s(col) > s(other), `${col} field: ${s(col)} vs ${other} ${s(other)}`); }
+});
+test('converting counts towards honey', () => {
+  const ctx = makeContext({ col: 'b', combos: false }), h = templateHive('b'), base = evaluate(h, ctx);
+  assert.ok(evaluate(h.map(c => ({ ...c, m: 'conv' })), ctx).honey > base.honey * 1.05);
+  assert.ok(evaluate(h.map(c => c.b === 'diamond' ? cell('frosty') : c), ctx).honey < base.honey * 0.9);
+  assert.ok(Math.abs(base.field + base.hive + base.walk - 1) < 1e-9);
+});
+test('a macro gets less from lobs and aimed abilities than an active player', () => {
+  const H = (col, o) => evaluate(templateHive(col), makeContext({ col, combos: false, ...o })).pollen;
+  assert.ok(H('r', { style: 'macro' }) < H('r', { style: 'active' }));
+  assert.ok(makeContext({ lob: 0.1 }).weight('jugglers') < makeContext({ lob: 0.9 }).weight('jugglers'));
+});
+test('every bee has a picture', async () => {
+  const fs = await import('node:fs');
+  for (const b of BEES) assert.ok(fs.existsSync(new URL(`../img/bees/${b.id}.webp`, import.meta.url)), b.id);
+});
+test('Balloon Blessing follows the setting, the Buoyant count and the field', () => {
+  const at = (bless, col = 'b', hive = 'b') => evaluate(templateHive(hive), makeContext({ col, bless, combos: false }));
+  assert.equal(at(80).bless, 80); assert.equal(at(100, 'b', 'r').bless, 0); assert.ok(at(80, 'r').bless < 20);
+  assert.ok(at(80).honey > at(20).honey * 1.2);
 });
