@@ -29,7 +29,7 @@ const ROLE = {
 const role = (id, r, ctx) => ROLE[id]?.(r, ctx) ?? (BEE[id].tokens.length ? `They bring ${BEE[id].tokens.map(t => t.replace('★ ', '')).join(' and ')}.` : 'They mainly add their gifted hive bonus and complete combos.');
 
 const REASONS = [
-  [/instant/, 'more pollen turns into honey on the spot, so there is less to convert at the hive'],
+  [/instant/, 'more pollen turned into honey on the spot, so there is less to convert at the hive'],
   [/convert rate/, 'less time standing at the hive'],
   [/capacity/, 'a bigger bag, so fewer trips'],
   [/attack/, 'stronger bees against mobs'],
