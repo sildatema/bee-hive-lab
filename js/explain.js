@@ -77,10 +77,10 @@ export function explain(cells, ctx, before = null) {
 
 const NAME = { b: 'Blue', r: 'Red', w: 'White' };
 /** Item numbers from the wiki, read 2026-12-25 */
-export const boosts = (col, gear = 'none') => [
+export const boosts = (col, hours = {}) => [
   { name: col === 'w' ? 'Field Booster (Mountain Top)' : `${NAME[col]} Field Booster`, time: '15 min, free every 45 min', add: ['x2 Pollen'], note: `+100% pollen or more in a random ${col === 'w' ? '' : `${NAME[col].toLowerCase()} `}field. Only counts in the field it picks.` },
   ...(col === 'w' ? [] : [{ name: `${NAME[col]} Extract`, time: '10 min', add: [`x1.25 ${NAME[col]} Pollen`] }]),
-  ...fullNectars(gear, col).map(n => ({ name: `${n.name} (full)`, time: 'up to 24 hours, from planters', add: n.add, note: `${n.text}.${n.counted ? ' The gain is for filling it from 12 to 24 hours.' : ''}` })),
+  ...fullNectars(col, hours).map(n => ({ name: `${n.name} (full)`, time: 'up to 24 hours, from planters', add: n.add, note: `${n.text}.${n.hours ? ` The gain is for filling it from ${n.hours} to 24 hours.` : ''}` })),
   { name: 'Enzymes', time: '10 min', add: ['x1.25 Convert Rate', '+10% Instant Conversion'] },
   { name: 'Tropical Drink', time: '10 min', add: ['x1.25 White Pollen', '+5% Critical Chance', '+10% Instant Conversion'] },
   { name: 'Glue', time: '10 min', add: ['x1.25 Bee Gather Pollen', 'x1.25 Tool Pollen'] },
@@ -90,7 +90,7 @@ export const boosts = (col, gear = 'none') => [
 ];
 export function rankBoosts(cells, ctx) {
   const base = evaluate(cells, ctx).honey;
-  return base ? boosts(ctx.col, ctx.gear).map(b => ({ ...b, gain: evaluate(cells, { ...ctx, extra: b.add }).honey / base - 1 })).sort((a, b) => b.gain - a.gain) : [];
+  return base ? boosts(ctx.col, ctx.wear.nectar).map(b => ({ ...b, gain: evaluate(cells, { ...ctx, extra: b.add }).honey / base - 1 })).sort((a, b) => b.gain - a.gain) : [];
 }
 /** The best stat to look for. Blue hives never get instant conversion advice: that pollen skips the balloon, Balloon Blessing and every bonus at the hive. */
 export const bestStat = (cells, ctx) => rankStats(cells, ctx).find(s => !(ctx.col === 'b' && s.name === 'Instant conversion'));

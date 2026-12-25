@@ -3,7 +3,8 @@ import { COMBOS, COMBO_DATE } from './combos.js';
 import { SIZE, slotXY, placeAt } from './grid.js';
 import { COMBO, nearMisses } from './match.js';
 import { evaluate, makeContext, comboGuess, hasGuess } from './score.js';
-import { GEAR, gearFor } from './gear.js';
+import { GEAR, gearFor, cleanOwn, fill, pretty } from './gear.js';
+import { gearView, changeGear, addGear, removeGear, without, summary } from './mygear.js';
 import { explain, rankBoosts, rankStats, bestStat, blessingGain } from './explain.js';
 import { encode, decode } from './share.js';
 
@@ -47,12 +48,13 @@ const S = {
     style: old.style === 'active' ? 'active' : 'macro',
     lob: old.style && typeof old.lob === 'number' ? Math.min(1, Math.max(0, old.lob)) : 0.1,
     gear: pickOld(old.gear, v => Object.hasOwn(GEAR, v), 'late'),
+    own: cleanOwn(old.own),
     bless: old.gear && old.bless != null ? clampInt(old.bless, 0, 100, 80) : null, // null: what fits the gear
     est: Object.fromEntries(Object.entries(old.est ?? {}).filter(([k, v]) => Object.hasOwn(COMBO, k) && Number.isFinite(v))) },
   saved: (Array.isArray(old.saved) ? old.saved : []).filter(s => typeof s?.name === 'string' && unpack(s)),
   brush: { b: 'buoyant', l: 15, g: true, m: '' },
   tool: 'place', placing: null, first: null, tab: 'score', undo: { A: [], B: [] },
-  filter: { q: '', gifted: true, mut: true, mine: false }, results: null, worker: null,
+  filter: { q: '', gifted: true, mut: true, mine: false }, open: new Set(), results: null, worker: null,
 };
 function clampInt(v, lo, hi, d) { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
 let ctx = makeContext(S.context), result;
@@ -181,6 +183,7 @@ $('share').onclick = async () => {
 };
 $('gear').innerHTML = Object.entries(GEAR).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
 $('gear').onchange = e => { S.context.gear = e.target.value; recontext(); };
+$('myGear').onclick = () => { S.tab = 'gear'; drawTabs(); drawView(); if (innerWidth <= 1120) $('tabs').scrollIntoView({ block: 'start' }); };
 $('combosOn').onchange = e => { S.context.combos = e.target.checked; recontext(); };
 $('comboNote').textContent = `Test Realm list, ${new Date(`${COMBO_DATE}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
 function drawLoad() {
@@ -202,7 +205,7 @@ $('save').onclick = () => {
 $('forget').onclick = () => { const s = S.saved[S.loaded]; if (s && confirm(`Delete the saved hive "${s.name}"?`)) { S.saved.splice(S.loaded, 1); persist(); drawLoad(); } };
 
 /* ---------- right side ---------- */
-const TABS = { score: 'Bonuses', combos: 'Combos', optimize: 'Optimizer', boosts: 'Boosts', compare: 'Compare', how: 'How it works' };
+const TABS = { score: 'Bonuses', gear: 'My gear', combos: 'Combos', optimize: 'Optimizer', boosts: 'Boosts', compare: 'Compare', how: 'How it works' };
 function drawTabs() {
   $('tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button type="button" role="tab" aria-selected="${k === S.tab}" data-k="${k}">${v}</button>`).join('');
 }
@@ -306,7 +309,29 @@ function boostLine(cells, c) {
   const b = rankBoosts(cells, c).filter(x => !x.rare).slice(0, 2), s = bestStat(cells, c);
   return b.length ? `Boost first with ${b.map(x => esc(x.name)).join(' and ')}. Look for ${esc(s.name.toLowerCase())} on beequips and amulets.` : '';
 }
-const gearList = () => { const g = gearFor(S.context.gear, S.context.col); return g.items.length ? `<details style="margin-top:14px"><summary>Gear, badges and nectar counted (${GEAR[S.context.gear].toLowerCase()})</summary><p class="muted">Average amulet rolls, not perfect ones. Change it with Gear at the top.</p><table><tbody>${g.items.map(([n, ...e]) => `<tr><td>${esc(n)}</td><td>${e.map(esc).join(', ')}</td></tr>`).join('')}</tbody></table></details>` : ''; };
+/* ---------- my gear ---------- */
+const ownCount = () => Object.keys(S.context.own).filter(k => k !== 'field').length;
+function viewGear() { const { own, gear, col } = S.context; return gearView({ own, level: gear, col, open: S.open, back: S.lastOwn, cells: hive(), wearing: result.wearing }); }
+/** Fills in what each item is worth to this hive, without redrawing the inputs */
+function gearWorth() {
+  const { own, gear, col } = S.context, h = hive();
+  for (const [k, o] of without(own, gear, col)) {
+    const el = document.querySelector(`[data-worth="${k}"]`); if (!el) continue;
+    const g = result.n ? (result.honey / evaluate(h, { ...ctx, wear: gearFor(gear, col, o) }, result.active).honey - 1) * 100 : 0;
+    el.textContent = !result.n || Math.abs(g) < 0.05 ? '' : signed(g); el.className = `worth ${g > 0 ? 'up' : 'down'}`;
+  }
+  document.querySelectorAll('[data-sum]').forEach(el => { el.textContent = summary(el.dataset.sum, own, gear, col); });
+  let text = result.n ? 'This is a typical set. Nothing here is your own yet.' : 'Add some bees first to see what each item is worth.';
+  if (result.n && Object.keys(own).length) { const c = makeContext({ ...S.context, own: {} }), d = (result.honey * ctx.unit / (evaluate(h, c).honey * c.unit) - 1) * 100; text = `With your gear this hive makes about <strong class="${d >= 0 ? 'up' : 'down'}">${signed(d)}</strong> honey compared with typical ${GEAR[gear].toLowerCase()} gear.`; }
+  $('gearCmp').innerHTML = text;
+}
+/** Number fields keep their place: only a change of layout redraws the page */
+function gearChanged(redraw, focus) {
+  ctx = makeContext(S.context); result = evaluate(hive(), ctx); drawTop(); drawHive(); persist();
+  if (redraw) { drawView(); if (focus) $(focus)?.focus({ preventScroll: true }); } else gearWorth();
+}
+
+const gearList = () => { const g = ctx.wear, on = new Set(result.wearing.map(([i]) => i)), items = [...g.items, ...g.list.map((e, i) => [on.has(i) ? e.n : `${e.n} (nobody can wear it)`, ...Object.entries(e.h).map(([t, v]) => fill(t, +v.toFixed(2)))])]; return items.length ? `<details style="margin-top:14px"><summary>Gear counted (${GEAR[S.context.gear].toLowerCase()}${ownCount() ? ', with your own items' : ''})</summary><p class="muted">Average rolls, not perfect ones, except for what you filled in under My gear.</p><table><tbody>${items.map(([n, ...e]) => `<tr><td>${esc(n)}</td><td>${e.map(t => esc(pretty(t))).join(', ')}</td></tr>`).join('')}</tbody></table></details>` : ''; };
 function viewBoosts() {
   if (!result.n) return '<p>Add some bees first. Then this page shows which boosts help this hive most.</p>';
   const h = hive(), up = v => `<span class="${v >= 0.005 ? 'up' : ''}">${signed(v * 100)}</span>`, list = rankBoosts(h, ctx), stats = rankStats(h, ctx), bl = blessingGain(h, ctx);
@@ -335,16 +360,17 @@ function viewCompare() {
   <h2>Combos</h2><p><strong>Only in A:</strong> ${only(a, b)}</p><p><strong>Only in B:</strong> ${only(b, a)}</p>
   <h2>Different bees</h2>${diff.length ? `<table><thead><tr><th>Bee</th><th>A</th><th>B</th></tr></thead><tbody>${diff.map(k => `<tr><td>${BEE[k].name}</td><td>${ca[k] ?? 0}</td><td>${cb[k] ?? 0}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Both hives have the same bees.</p>'}`;
 }
-const viewHow = () => `<div class="prose"><h2>What the honey score means</h2><p>100 is a hive of fifty level 10 Basic Bees with the same gear, so only compare scores at the same gear level. A score of 300 means the model expects about three times as much. It is not honey per hour, and it leaves out beequips and the items you use. Gear, amulets, badges and nectars are counted at the level you pick at the top.</p>
-<h2>From the game</h2><ul><li>Bee stats, gifted hive bonuses and level growth, from the wiki.</li><li>How often every ability token appears, how long it stays, and how strong its buff is. From these, the model works out how many Boost, Focus or Baby Love stacks a hive keeps up.</li><li>Bee passives: Shimmering Honey (Diamond), Balloon Enthusiast (Buoyant), Gathering Bubbles and Gathering Flames.</li><li>Balloon Blessing: at 100 stacks it gives ×4 Capacity and ×2.5 Honey at Hive. Pollen under a balloon goes into the balloon instead of your bag.</li><li>The stats of masks, bags, belts, boots, guards and tools, the roll ranges of amulets, badge tiers, nectar strengths, and the Pop Star, Scorching Star and Gummy Star passives with Bubble Bloat.</li><li>Each source of unique instant conversion works on what the others left: two of 50% make 75%.</li><li>All 204 combo shapes and bonuses. Two fan sites list them identically.</li><li>Columns 2 and 4 sit half a slot higher, so you can copy a layout slot by slot.</li></ul>
-<h2>Estimated for this tool</h2><ul><li>How many tokens you walk over, how many marks you stand in, how many bubbles you pop, and how fast flowers run out of pollen.</li><li>The strength of Beamstorm, pulses, Fetch, Tornado and Glitch. The wiki gives no exact numbers for these.</li><li>Which gear, badges and nectars belong to mid, late and end game. Amulets get average rolls, not perfect ones, and nectars count as half full.</li><li>Time spent collecting, converting and walking. More convert rate means less time at the hive, so more honey.</li><li>How many blessing stacks a hive reaches, from your setting and the pollen that ends up in balloons. Instant conversion lowers it.</li><li>Macro counts fewer lobbed tokens, aimed throws and targets hit, and more walking.</li><li>Shooting Stars, and combos that depend on planters, blooms or gear. You can change each guess in the Combos tab. Combos such as "Focus lobs Buzz Bomb" are worked out from token times.</li><li>Mutations use a middle strength. Digital and Tabby Bee count as half grown.</li></ul>
+const viewHow = () => `<div class="prose"><h2>What the honey score means</h2><p>100 is a hive of fifty level 10 Basic Bees with the same gear, so only compare scores at the same gear level. A score of 300 means the model expects about three times as much. It is not honey per hour, and it leaves out the items you use. Equipment, amulets, beequips, badges and nectars are typical for the stage you pick at the top, unless you fill in your own under My gear.</p>
+<h2>From the game</h2><ul><li>Bee stats, gifted hive bonuses and level growth, from the wiki.</li><li>How often every ability token appears, how long it stays, and how strong its buff is. From these, the model works out how many Boost, Focus or Baby Love stacks a hive keeps up.</li><li>Bee passives: Shimmering Honey (Diamond), Balloon Enthusiast (Buoyant), Gathering Bubbles and Gathering Flames.</li><li>Balloon Blessing: at 100 stacks it gives ×4 Capacity and ×2.5 Honey at Hive. Pollen under a balloon goes into the balloon instead of your bag.</li><li>The stats of masks, bags, belts, boots, guards and tools, the roll ranges of amulets, the stats, limits and wearing rules of all 41 beequips, badge tiers, nectar strengths, and the Pop Star, Scorching Star and Gummy Star passives with Bubble Bloat.</li><li>Each source of unique instant conversion works on what the others left: two of 50% make 75%.</li><li>All 204 combo shapes and bonuses. Two fan sites list them identically.</li><li>Columns 2 and 4 sit half a slot higher, so you can copy a layout slot by slot.</li></ul>
+<h2>Estimated for this tool</h2><ul><li>How many tokens you walk over, how many marks you stand in, how many bubbles you pop, and how fast flowers run out of pollen.</li><li>The strength of Beamstorm, pulses, Fetch, Tornado and Glitch. The wiki gives no exact numbers for these.</li><li>Which gear, beequips, badges and nectars belong to mid, late and end game. Amulets and beequips get average rolls, not perfect ones, and nectars count as half full. Each beequip goes to the best bee in the hive that can wear it.</li><li>Time spent collecting, converting and walking. More convert rate means less time at the hive, so more honey.</li><li>How many blessing stacks a hive reaches, from your setting and the pollen that ends up in balloons. Instant conversion lowers it.</li><li>Macro counts fewer lobbed tokens, aimed throws and targets hit, and more walking.</li><li>Shooting Stars, and combos that depend on planters, blooms or gear. You can change each guess in the Combos tab. Combos such as "Focus lobs Buzz Bomb" are worked out from token times.</li><li>Mutations use a middle strength. Digital and Tabby Bee count as half grown.</li></ul>
 <h2>Assumed combo rules</h2><ul><li>A bee counts for one combo, and the same combo counts once.</li><li>When combos share a bee, the more valuable one counts. The game may choose differently.</li><li>Flipped shapes do not count. Fan sites believe this, but nobody has confirmed it.</li></ul>
 <p>The model likes variety more than guide writers do, so its results score above guide builds. Trust small differences least. Hive Combos were still in the Test Realm when this list was made (${COMBO_DATE}), and they can change.</p></div>`;
 function drawView() {
-  $('view').innerHTML = { score: viewScore, combos: viewCombos, optimize: viewOptimize, boosts: viewBoosts, compare: viewCompare, how: viewHow }[S.tab]();
+  $('view').innerHTML = { score: viewScore, gear: viewGear, combos: viewCombos, optimize: viewOptimize, boosts: viewBoosts, compare: viewCompare, how: viewHow }[S.tab]();
+  if (S.tab === 'gear') gearWorth();
   if (S.tab === 'optimize') { seg($('goal'), GOALS, S.context.goal, k => { S.context.goal = k; recontext(); }); $('oEffort').value = opts.effort; }
 }
-$('view').addEventListener('toggle', e => { if (e.target.matches('.whybox')) S.whyOpen = e.target.open; }, true);
+$('view').addEventListener('toggle', e => { const box = e.target.dataset?.box; if (box) S.open[e.target.open ? 'add' : 'delete'](box); if (e.target.matches('.whybox')) S.whyOpen = e.target.open; }, true);
 $('view').addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'cq') { S.filter.q = t.value; $('clist').innerHTML = comboList(); }
@@ -352,6 +378,12 @@ $('view').addEventListener('input', e => {
 });
 $('view').addEventListener('change', e => {
   const t = e.target, f = S.filter;
+  if (t.dataset.gear) {
+    const r = changeGear(S.context.own, S.context.gear, S.context.col, t);
+    if (r.error) { toast(r.error); return drawView(); }
+    if (r.open) S.open.add(r.open);
+    return gearChanged(r.redraw, t.id);
+  }
   if (t.id === 'cm' || t.id === 'cg' || t.id === 'cu') { f[{ cm: 'mine', cg: 'gifted', cu: 'mut' }[t.id]] = t.checked; $('clist').innerHTML = comboList(); }
   else if (t.dataset.est) { const v = parseFloat(t.value); if (Number.isFinite(v)) S.context.est[t.dataset.est] = Math.min(100, Math.max(-50, v)); recontext(); }
   else if (t.id === 'oSlots') t.value = opts.slots = clampInt(t.value, 25, 50, opts.slots);
@@ -366,7 +398,12 @@ $('view').addEventListener('change', e => {
 });
 $('view').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.place) { S.placing = d.place; S.first = null; drawTools(); toast(`Click a slot to place ${COMBO[d.place].name}.`); if (innerWidth <= 760) $('hive').scrollIntoView({ block: 'center' }); }
+  if (d.greset) { S.lastOwn = S.context.own; S.context.own = {}; gearChanged(true); }
+  else if (d.gback) { S.context.own = S.lastOwn; S.lastOwn = null; gearChanged(true); }
+  else if (d.gclear) { S.context.own.beequips = []; gearChanged(true, 'g-bqnew'); }
+  else if (d.gdel) { removeGear(S.context.own, d.gdel); gearChanged(true); }
+  else if (d.gadd) { const no = addGear(S.context.own, d.gadd, $); if (no) return toast(no); gearChanged(true, d.gadd === 'extra' ? 'g-exval' : 'g-bqnew'); }
+  else if (d.place) { S.placing = d.place; S.first = null; drawTools(); toast(`Click a slot to place ${COMBO[d.place].name}.`); if (innerWidth <= 760) $('hive').scrollIntoView({ block: 'center' }); }
   else if (d.unest) { delete S.context.est[d.unest]; recontext(); }
   else if (d.near) { const m = nearMisses(hive(), result.active, ctx.weight, 6)[+d.near]; if (!m) return; const [, , bee, g, mu] = m.need, now = hive()[m.slot]; remember(); hive()[m.slot] = cell(bee, now?.l ?? S.brush.l, !!g || (now?.g ?? S.brush.g), mu); refresh(); }
   else if (d.ban) { opts.ban = opts.ban.includes(d.ban) ? opts.ban.filter(x => x !== d.ban) : [...opts.ban, d.ban]; b.setAttribute('aria-pressed', opts.ban.includes(d.ban)); b.closest('details').querySelector('summary').textContent = `Bees to leave out (${opts.ban.length})`; $('usable')?.replaceWith(document.createRange().createContextualFragment(usable())); persist(); }
@@ -397,7 +434,7 @@ function drawTop() {
   seg($('field'), Object.fromEntries(Object.entries(COLORS).map(([k, [n, c]]) => [k, `<span class="dot" style="background:${c}"></span>${n}`])), S.context.col, k => { S.context.col = k; recontext(); });
   seg($('style'), STYLES, S.context.style, k => { S.context.style = k; S.context.lob = k === 'macro' ? 0.1 : 0.6; recontext(); });
   seg($('which'), { A: 'Hive A', B: 'Hive B' }, S.cur, k => { S.cur = k; S.first = null; drawTop(); refresh(); });
-  $('combosOn').checked = S.context.combos; $('gear').value = S.context.gear;
+  $('combosOn').checked = S.context.combos; $('gear').value = S.context.gear; $('myGear').textContent = ownCount() ? `My gear (${ownCount()})` : 'My gear';
 }
 /** A shared hive opens as Hive B. Your Hive A is never touched, and an existing Hive B is kept under your saved hives. */
 function openLink() {

@@ -21,7 +21,9 @@ Use the date you saved the page, then run `npm test`.
 - `js/combos.js`: generated combo list
 - `js/bees.js`: bee stats and abilities
 - `js/tokens.js`: how often ability tokens appear, and how combo texts are read
-- `js/gear.js`: the gear and average amulets of each gear level
+- `js/gear.js`: equipment, amulets, badges, nectars, and the typical gear of each stage
+- `js/beequips.js`: beequip stats and wearing rules, from the game data on the wiki
+- `js/mygear.js`: the My gear page
 - `js/score.js`: the scoring model and its constants
 - `js/optimize.js`: the search
 - `js/explain.js`: why a hive works, and which boosts suit it

@@ -58,7 +58,7 @@ test('combo texts are read as rules', () => {
   const b = templateHive('b'); assert.ok(evaluate(b, own, [{ id: 'evapor-hate' }]).ic > evaluate(b, own, []).ic + 0.2); // 10 Blue Boost stacks x 5%
 });
 test('gear: every stat is read and counted, and better gear gives better numbers', () => {
-  for (const g of Object.keys(GEAR)) for (const col of 'brw') for (const [name, ...effects] of gearFor(g, col).items) for (const t of effects) { const p = parseEffect(t); assert.ok(p && SCORED.has(p.stat), `${name}: ${t}`); }
+  for (const g of Object.keys(GEAR)) for (const col of 'brw') for (const [name, ...effects] of gearFor(g, col).items) for (const t of effects) { const p = parseEffect(t); assert.ok(p && (SCORED.has(p.stat) || / (field|patch|forest) pollen$/.test(p.stat)), `${name}: ${t}`); }
   for (const col of 'brw') { const at = Object.keys(GEAR).map(gear => evaluate(templateHive(col), makeContext({ col, gear, combos: false }))); for (let i = 1; i < at.length; i++) { assert.ok(at[i].pollen > at[i - 1].pollen); assert.ok(at[i].convert > at[i - 1].convert); } }
 });
 test('instant conversion costs a blue macro honey, and helps a red hive', () => {

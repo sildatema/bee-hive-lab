@@ -54,6 +54,25 @@ const lam = new Float64Array(NT), wl = new Float64Array(NT), wu = new Float64Arr
 const I = Object.fromEntries(Object.entries({ bb: 'Blue Bomb', bbp: 'Blue Bomb+', rb: 'Red Bomb', rbp: 'Red Bomb+', zb: 'Buzz Bomb', zbp: 'Buzz Bomb+', link: 'Token Link', tp: 'Target Practice', pm: 'Pollen Mark', pmp: 'Pollen Mark+',
   hm: 'Honey Mark', hmp: 'Honey Mark+', bs: 'Blue Bomb Sync', rs: 'Red Bomb Sync', bp: 'Blue Pulse', rp: 'Red Pulse' }).map(([k, v]) => [k, TI[v]]));
 
+/** Puts each beequip on the best bee that can wear it, one per bee. The ones that fit the fewest bees choose first. */
+const worn = new Int8Array(16), PLAIN = { ca: 0, caX: 1, ga: 0, gaX: 1, gb: 1, gr: 1, gw: 1, nrg: 0, nrgX: 1, rate: 1, abil: 1, atk: 0, atkX: 1, crit: 0, scrit: 0, spd: 0, spdX: 1, ic: 0 };
+const INDEX = Object.fromEntries(BEES.map((b, i) => [b.id, i])), kind = new Int8Array(64), quality = new Float64Array(64);
+function dress(cells, list) {
+  const on = Array(cells.length).fill(PLAIN);
+  if (list.length) cells.forEach((c, i) => { kind[i] = c ? INDEX[c.b] : -1; quality[i] = c ? (1 + 0.1 * c.l) * (c.g ? 1.5 : 1) : 0; });
+  list.forEach((e, k) => {
+    let best = -1, top = 0;
+    for (let i = 0; i < cells.length; i++) {
+      if (kind[i] < 0) continue; // empty, or already wearing one
+      const v = e.fit[kind[i]] * quality[i]; if (v <= top) continue;
+      const c = cells[i]; if (c.l < e.lvl || e.gifted && !c.g || e.mut && (e.mut === 'any' ? !c.m : c.m !== e.mut)) continue;
+      top = v; best = i;
+    }
+    worn[k] = best; if (best >= 0) { on[best] = e.mod; kind[best] = -1; }
+  });
+  return on;
+}
+
 function run(cells, ctx, active) {
   const flat = {}, add = {}, mul = {}, ST = STYLE[ctx.style], share = FIELD[ctx.col];
   const apply = (p, x = 1) => {
@@ -74,7 +93,10 @@ function run(cells, ctx, active) {
     if (c.g && !giftedKinds.has(c.b)) { giftedKinds.add(c.b); if (BEE[c.b].col === 'b') blueTypes++; const p = gifts[c.b]; if (p.stat) apply(p.stat); guess += p.guess; }
   }
   for (const a of active) { const k = compiled[a.id]; for (const p of k.stats) apply(p); guess += comboGuess(a.id, ctx); if (k.noLink) noLink = true; }
-  if (!n) return { honey: 0, attack: 0, capacity: 1, pollen: 0, convert: 0, ic: 0, crit: 0, field: 0, hive: 0, walk: 0, bless: 0, shimmer: 0, guess: 0, n, add, mul, flat, parts: {}, buffs: {} };
+  if (!n) return { honey: 0, attack: 0, capacity: 1, pollen: 0, convert: 0, ic: 0, crit: 0, field: 0, hive: 0, walk: 0, bless: 0, shimmer: 0, guess: 0, n, add, mul, flat, parts: {}, buffs: {}, wearing: [] };
+
+  const on = dress(cells, ctx.wear.beequips), wearing = [];
+  ctx.wear.beequips.forEach((e, k) => { if (worn[k] >= 0) { wearing.push([e.i, worn[k]]); for (const p of e.stats) apply(p); } });
 
   // ---- Bees one by one ----
   const flameBees = (count.fire ?? 0) * 0.3 + (count.demon ?? 0) * 0.5 + (count.spicy ?? 0) * 0.6;
@@ -85,31 +107,31 @@ function run(cells, ctx, active) {
   const gathers = { epic: 0, ninja: 0, brave: 0 };
   const rarX = {}, giftX = M('gifted bee pollen'), spdX = M('bee movespeed'), nrgX = M('bee energy'), epicRate = M('epic bee ability rate'), allRate = M('bee ability rate'), flatConvert = F('convert amount'), colConvert = { b: M('blue convert rate'), r: M('red convert rate'), w: M('colorless convert rate') };
   for (const r of RARITIES) rarX[r] = M(r + ' bee pollen');
-  for (const c of cells) {
-    if (!c) continue;
-    const b = BEE[c.b], g = c.g ? 1.5 : 1, up = c.l - 1, mv = c.m ? MUTATIONS[c.m].v : 0, gi = c.g ? 1 : 0;
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]; if (!c) continue;
+    const q = on[i], b = BEE[c.b], g = c.g ? 1.5 : 1, up = c.l - 1, mv = c.m ? MUTATIONS[c.m].v : 0, gi = c.g ? 1 : 0;
     ups += up; giftedCount += gi;
     const group = rarX[b.rar] * (c.g ? giftX : 1) * (b.id === 'basic' || b.id === 'tabby' ? M(b.id + ' bee pollen') : 1);
     const steam = b.id === 'spicy' ? 1 + heat : 1;
-    const speed = (b.spd * (1 + 0.03 * up) * spdX + (c.m === 'spd' ? mv : 0)) * steam;
+    const speed = (b.spd * (1 + 0.03 * up) * spdX + (c.m === 'spd' ? mv : 0) + q.spd) * q.spdX * steam;
     const cycle = b.gt / steam + K.fly * 14 / speed; // seconds per flower
-    const actions = b.nrg * (1 + 0.05 * up) * nrgX * (c.m === 'nrg' ? mv : 1);
+    const actions = (b.nrg + q.nrg) * (1 + 0.05 * up) * nrgX * q.nrgX * (c.m === 'nrg' ? mv : 1);
     const awake = b.nrg === Infinity ? 1 : actions * cycle / (actions * cycle + (b.sleep ?? 30));
     const each = awake / cycle; // flowers per second
-    gather += b.ga * each * (1 + 0.05 * up) * g * (c.m === 'gath' ? mv : 1) * group;
-    const cv = (b.ca + flatConvert) / b.ct * colConvert[b.col] * (1 + 0.1 * up) * g * (c.m === 'conv' ? mv : 1);
+    gather += (b.ga + q.ga) * q.gaX * (share.b * q.gb + share.w * q.gw + share.r * q.gr) * each * (1 + 0.05 * up) * g * (c.m === 'gath' ? mv : 1) * group;
+    const cv = (b.ca + flatConvert + q.ca) * q.caX / b.ct * colConvert[b.col] * (1 + 0.1 * up) * g * (c.m === 'conv' ? mv : 1);
     conv += cv; convBalloon += b.id === 'buoyant' ? 3 * cv : cv; // Balloon Enthusiast
     if (b.id === 'diamond') shimmer += cv * (0.25 + 0.025 * up) * (c.g ? 2 : 1); // Shimmering Honey
-    const rate = allRate * (c.m === 'rate' ? mv : 1) * (b.rar === 'epic' ? epicRate : 1);
-    for (const t of beeTokens[b.id]) if (!t.gifted || c.g) { const r = (rate === 1 ? BASE_RATE[t.i] : perSecond(t.i, rate)) * awake; lam[t.i] += r; wl[t.i] += r * group; wu[t.i] += r * group * up; }
+    const rate = allRate * q.rate * (c.m === 'rate' ? mv : 1) * (b.rar === 'epic' ? epicRate : 1);
+    for (const t of beeTokens[b.id]) if (!t.gifted || c.g) { const r = (rate === 1 ? BASE_RATE[t.i] : perSecond(t.i, rate)) * awake; lam[t.i] += r; wl[t.i] += r * group * q.abil; wu[t.i] += r * group * q.abil * up; }
     if (FLAME[b.id]) flames += each * FLAME[b.id][gi] * (1 + 0.1 * up) * group;
     if (BUBBLE[b.id]) bubbles += each * BUBBLE[b.id][gi] * (1 + 0.05 * up) * group;
     if (b.rar === 'epic') gathers.epic += each;
     if (b.id in gathers) gathers[b.id] += each;
     if (b.col === 'b') pulseB++; else if (b.col === 'r') pulseR++;
-    crit += b.crit + (c.m === 'crit' ? mv : 0); scrit += b.scrit ?? 0; ic += (gi && b.icGift || b.ic) + (c.m === 'ic' ? mv : 0);
+    crit += b.crit + (c.m === 'crit' ? mv : 0) + q.crit; scrit += (b.scrit ?? 0) + q.scrit; ic += (gi && b.icGift || b.ic) + (c.m === 'ic' ? mv : 0) + q.ic;
   }
-  const up = ups / n, capacity = () => M('capacity') * M(COLOR[ctx.col] + ' field capacity');
+  const up = ups / n, capacity = () => M('capacity') * M(COLOR[ctx.col] + ' field capacity') * M('farmed field capacity');
 
   // ---- How many tokens you collect: by walking over them, through Token Links, or by hitting all three targets ----
   const life = M('ability token lifespan'), walkOver = 1 / ST.pick;
@@ -146,11 +168,11 @@ function run(cells, ctx, active) {
   let attack = 0;
   const atkFlat = F('bee attack'), rareAtk = F('rare bee attack'), braveAtk = F('brave bee attack'), lionAtk = F('lion bee attack'), colAtk = { b: F('blue bee attack'), r: F('red bee attack'), w: F('colorless bee attack') }, colPct = { b: A('blue bee attack'), r: A('red bee attack'), w: A('colorless bee attack') };
   const atkPct = 1 + A('bee attack'), atkSpeed = M('bee attack speed');
-  for (const c of cells) {
-    if (!c) continue;
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]; if (!c) continue;
     const b = BEE[c.b], isB = b.id === 'brave', isL = b.id === 'lion';
     if (!b.atk) continue;
-    const own = (b.atk + atkFlat + (b.rar === 'rare' ? rareAtk : 0) + (isB ? braveAtk : 0) + (isL ? lionAtk : 0) + colAtk[b.col])
+    const own = on[i].atkX * (b.atk + on[i].atk + atkFlat + (b.rar === 'rare' ? rareAtk : 0) + (isB ? braveAtk : 0) + (isL ? lionAtk : 0) + colAtk[b.col])
       * (c.g ? 1.5 : 1) * (c.m === 'atk' ? MUTATIONS.atk.v : 1) * (atkPct + colPct[b.col]) * (b.id === 'buoyant' ? 1 + 2 * guessBless / 100 : 1);
     attack += own * atkSpeed * (isB ? M('brave bee attack speed') : 1);
     if (b.id === 'precise') shots += (own + buffs.rage) * (1 + 0.25 * heat) * (1 + 0.1 * (c.l - 1));
@@ -207,10 +229,10 @@ function run(cells, ctx, active) {
   const blue = ctx.col === 'b', balloons = (N(TI['Inflate Balloons']) + 4 * N(TI['Surprise Party'])) * (20 + 2 * up), under = balloons ? (1 - Math.exp(-0.14 * balloons)) * (blue ? 1 : 0.5) : 0;
   const swell = (1 + (blue ? 0.2 : 0.1)) * (1 + 0.05 * N(TI['Inflate Balloons']) * 25), aura = Math.min(1, balloons * 0.12) * (blue ? 1 : 0.5);
   if (parts.bubble && under) parts.bubble *= 1 + 0.5 * under * 0.3; // gold bubbles
-  const all = M('pollen') * starPollen * (1 + BLESSING.pollen * aura) * critX * (1 + buffs['baby love']) * (1 + buffs['bear morph']) * (1 + buffs.inspire) * (1 + 0.5 * buffs['pollen mark']);
+  const all = M('pollen') * M('farmed field pollen') * starPollen * (1 + BLESSING.pollen * aura) * critX * (1 + buffs['baby love']) * (1 + buffs['bear morph']) * (1 + buffs.inspire) * (1 + 0.5 * buffs['pollen mark']);
 
   // ---- Instant conversion ----
-  const inst = { gather: uni(['instant bee gather conversion', 'unique instant bee gather conversion']), bluebomb: uni([...bombIC, 'instant blue bomb conversion']), redbomb: uni(bombIC), buzzbomb: uni([...bombIC, 'unique instant buzz bomb conversion']),
+  const inst = { gather: uni(['instant bee gather conversion', 'unique instant bee gather conversion']), bluebomb: uni([...bombIC, 'instant blue bomb conversion']), redbomb: uni([...bombIC, 'instant red bomb conversion']), buzzbomb: uni([...bombIC, 'instant buzz bomb conversion', 'unique instant buzz bomb conversion']),
     triangulate: uni(['unique instant triangulate conversion']), pulse: uni(['instant pulse conversion']), flame: Math.min(1, A('instant flame conversion') + (ctx.col === 'r' ? 0.5 * star : 0)), beam: beamG ? 1 : 0, mark: marksUp ? hmUp / (pmUp + hmUp) : 0, target: 0.5 * heat };
   const colourIC = share.r * uni(['instant red conversion', 'unique instant red conversion']) + share.b * Math.min(0.9, A('instant blue conversion') + 0.1 * sb + (ctx.col === 'b' ? 0.1 * star : 0)) + share.w * A('instant white conversion') + share.r * 0.1 * sr;
   const slow = (1 - Math.min(0.9, ic / n + A('instant conversion'))) * (1 - Math.min(0.9, A('unique instant conversion'))) * (1 - Math.min(0.9, colourIC)) * (1 - superShare);
@@ -229,7 +251,7 @@ function run(cells, ctx, active) {
   const hiveTime = K.convert * (bag / atHive + balloon / balloonRate), cap = capacity() * (1 + 5 * bloat);
   // Balloon Blessing grows with the pollen that reaches the hive balloon, so instant conversion costs stacks. ctx.bless belongs to the blue guide hive in this gear.
   const saved = balloon / (1 + hiveTime), bless = ctx.refSaved ? Math.min(100, ctx.bless * (saved / ctx.refSaved) ** K.blessPower) : guessBless;
-  const walkTime = K.travel * ST.travel * bag / (ctx.wear.bag * M('player movespeed') * (1 + 0.1 * buffs.haste) * cap * (1 + BLESSING.capacity * bless / 100));
+  const walkTime = K.travel * ST.travel * bag / ((ctx.wear.bag + F('capacity')) * M('player movespeed') * (1 + 0.1 * buffs.haste) * cap * (1 + BLESSING.capacity * bless / 100));
   const field = 1 / (1 + hiveTime + walkTime);
 
   // ---- Honey ----
@@ -238,7 +260,7 @@ function run(cells, ctx, active) {
   const goo = lam[TI.Glob] ? (1 - Math.exp(-(N(TI.Glob) + N(TI['Gumdrop Barrage'])) * 10)) * Math.sqrt((giftedKinds.has('gummy') ? 100 : 70) / 200) * 0.4 * M('honey per goo') : 0;
   const honey = field * (hiveHoney + (pollen - kept) * (1 + A('honey from instant conversion')) + total * goo) * M('honey per pollen')
     * (1 + 0.05 * (M('honey from tokens') + BLESSING.tokens * aura)) * Math.max(0.1, 1 + guess / 100);
-  return { honey, attack, capacity: cap, pollen, convert: atHive, ic: instant, crit: cc, field, hive: hiveTime * field, walk: walkTime * field, bless, shimmer: shine, guess, n, add, mul, flat, parts, buffs, balloon: balloon / total, saved, bloat };
+  return { honey, attack, capacity: cap, pollen, convert: atHive, ic: instant, crit: cc, field, hive: hiveTime * field, walk: walkTime * field, bless, shimmer: shine, guess, n, add, mul, flat, parts, buffs, balloon: balloon / total, saved, bloat, wearing };
 }
 
 const goalValue = (r, goal) => goal === 'attack' ? r.attack * (1 + r.honey) ** 0.1 : goal === 'capacity' ? r.capacity ** 3 * (1 + r.honey) ** 0.1 : r.honey;
@@ -248,12 +270,10 @@ export const BLESS = { none: 20, mid: 45, late: 80, end: 100 };
 
 /** options: col 'r'|'b'|'w', goal 'honey'|'attack'|'capacity', combos boolean, style 'macro'|'active', lob 0-1 (share of lobbed tokens caught), bless 0-100 (Balloon Blessing stacks), gear 'none'|'mid'|'late'|'end', est {comboId: %} */
 export function makeContext(options = {}) {
-  const ctx = { col: 'b', goal: 'honey', combos: true, style: 'macro', lob: 0.1, bless: null, gear: 'late', est: {}, ...options };
+  const ctx = { col: 'b', goal: 'honey', combos: true, style: 'macro', lob: 0.1, bless: null, gear: 'late', own: {}, est: {}, ...options };
   ctx.bless ??= BLESS[ctx.gear];
-  const worn = gearFor(ctx.gear, ctx.col);
-  ctx.wear = { ...worn, stats: worn.items.flatMap(([, ...e]) => e.map(parseEffect)) };
-  const guide = gearFor(ctx.gear, 'b');
-  ctx.refSaved = run(templateHive('b'), { ...ctx, col: 'b', refSaved: 0, extra: [], wear: { ...guide, stats: guide.items.flatMap(([, ...e]) => e.map(parseEffect)) } }, []).saved;
+  ctx.wear = gearFor(ctx.gear, ctx.col, ctx.own);
+  ctx.refSaved = run(templateHive('b'), { ...ctx, col: 'b', refSaved: 0, extra: [], wear: gearFor(ctx.gear, 'b') }, []).saved; // typical gear, so better gear of your own earns more blessing
   const ref = templateHive(ctx.col), base = goalValue(run(ref, ctx, []), ctx.goal);
   const w = {};
   for (const c of COMBOS) w[c.id] = goalValue(run(ref, ctx, [{ id: c.id }]), ctx.goal) / base - 1;

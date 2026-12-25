@@ -83,6 +83,12 @@ progress { width: 100%; height: 12px; accent-color: var(--accent); }
 .whybox { margin-top: 16px; } .whybox .why { margin: 8px 0; } .why li { line-height: 1.4; } .steps { gap: 8px; font-size: 15px; }
 .time { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; margin-top: 10px; } .t1 { background: #4c9a3f; } .t2 { background: #e39a1b; } .t3 { background: #8b97a3; }
 .keys { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; } .keys i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+#view h3 { font-size: 15px; margin: 20px 0 6px; } .gcmp { margin: 10px 0; } .gfield { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 10px 0 4px; }
+.equip { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; } .equip label { display: grid; gap: 3px; min-width: 0; } .equip select, .gadd select { width: 100%; min-width: 0; }
+.gbox { border-bottom: 1px solid var(--line); padding: 9px 0; } .gbox summary small { display: block; font-weight: 400; padding-left: 15px; } .gname { margin-right: 8px; } .gbody > button { justify-self: start; } .gbody { display: grid; gap: 10px; padding: 10px 0 6px; } .worth { font-size: 13px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 20px; } .stat { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .stat small { display: block; } .val { white-space: nowrap; } .val input { width: 92px; margin: 0 3px; }
+.bq { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; } .bq h4 { font-size: 13px; margin: 4px 0 0; } .bqtop { display: flex; align-items: center; gap: 10px; padding: 3px 0; } .bqtop button { margin-left: auto; min-height: 32px; padding: 3px 10px; font-size: 13px; }
+.gadd { display: flex; gap: 8px; } .gadd input { flex: 0 0 90px; } .gadd button { white-space: nowrap; } .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .note { background: var(--soft); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 12px 0; }
 details summary { cursor: pointer; font-weight: 600; }
 .prose { max-width: 62ch; display: grid; gap: 10px; } .prose ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; }
